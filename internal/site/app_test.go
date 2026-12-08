@@ -221,6 +221,51 @@ func TestProductionRejectsTestStorageAndClock(t *testing.T) {
 	}
 }
 
+func TestCustomProjectsFlag(t *testing.T) {
+	t.Setenv("APP_ENV", "benchmark")
+	t.Setenv("STORE_DRIVER", "memory")
+	t.Setenv("ADMIN_PASSWORD", "isolated-test-password")
+	t.Setenv("SESSION_SECRET", "isolated-test-secret")
+	for _, key := range []string{
+		"ADMIN_PASSWORD_HASH", "BENCHMARK_NOW", "RESEND_API_KEY", "RESEND_FROM",
+		"SMTP_ADDR", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID",
+	} {
+		t.Setenv(key, "")
+	}
+	hasBundle := CheckBundle() == nil
+	for _, tc := range []struct {
+		name, value string
+		enabled     bool
+	}{
+		{"default", "", false},
+		{"disabled", "0", false},
+		{"enabled", "1", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("CUSTOM_PROJECTS_ENABLED", tc.value)
+			cfg, err := ConfigFromEnv()
+			if err != nil || cfg.CustomProjectsEnabled != tc.enabled {
+				t.Fatalf("custom projects flag = %t, want %t: %v", cfg.CustomProjectsEnabled, tc.enabled, err)
+			}
+			if !hasBundle {
+				return
+			}
+			app, _ := testApp(t, cfg)
+			response := request(t, app, "GET", "/?custom-projects=1", "", nil)
+			requireCode(t, response, 200)
+			marker := fmt.Sprintf(`name="custom-projects" content="%t"`, tc.enabled)
+			if !strings.Contains(response.body, marker) || strings.Contains(response.body, "KT_PUBLIC_") ||
+				strings.Contains(response.body, "Telegram-ботів") != tc.enabled {
+				t.Fatal("public metadata does not match the projects setting")
+			}
+		})
+	}
+	t.Setenv("CUSTOM_PROJECTS_ENABLED", "maybe")
+	if _, err := ConfigFromEnv(); err == nil || !strings.Contains(err.Error(), "CUSTOM_PROJECTS_ENABLED") {
+		t.Fatalf("unexpected error for invalid custom projects flag: %v", err)
+	}
+}
+
 func TestResendConfiguration(t *testing.T) {
 	t.Setenv("APP_ENV", "development")
 	t.Setenv("STORE_DRIVER", "memory")

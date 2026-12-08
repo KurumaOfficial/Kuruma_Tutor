@@ -105,7 +105,7 @@ function Admin() {
   }
   const today = session ? osloDate(new Date(session.now)) : osloDate(new Date());
   return <>
-    <header className="top console-header"><div className="wrap top-inner"><Brand/>
+    <header className="top console-header"><div className="wrap top-inner"><Brand showSubtitle/>
       <div className="top-tools"><ThemePicker/><LanguagePicker/>{session && <button type="button" className="btn" disabled={busy}
         onClick={() => void act({ method: 'POST', path: '/logout' })}>{a('logout')}</button>}</div>
     </div></header>

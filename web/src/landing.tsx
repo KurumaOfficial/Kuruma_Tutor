@@ -1,21 +1,23 @@
-import { CalendarDays, ClipboardCheck, Clock, Tag } from 'lucide-react';
+import { ArrowUpRight, Bot, CalendarDays, ClipboardCheck, Clock, CodeXml, Send, Tag, Workflow } from 'lucide-react';
+import { telegramURL } from './contacts';
 import { Brand, LanguagePicker, ThemePicker, useLocale } from './ui';
 import { lessonPrice } from './i18n';
-import { WinterDecor } from './season';
+import { WinterDecor, WinterProjectDecor } from './season';
 
 export function Header({ winter }: { winter: boolean }) {
-  return <header className="top"><div className="wrap top-inner">
+  return <header className="top public-header"><div className="wrap top-inner">
     <Brand winter={winter}/>
     <div className="top-tools"><ThemePicker/><LanguagePicker/></div>
   </div></header>;
 }
 
-export function AboutLessons({ winter }: { winter: boolean }) {
+export function AboutLessons({ winter, primary }: { winter: boolean; primary: boolean }) {
   const { t } = useLocale();
+  const Heading = primary ? 'h1' : 'h2';
   return <section className={'overview lesson-intro' + (winter ? ' has-winter-decor' : '')} aria-labelledby="lesson-intro-title">
     {winter && <WinterDecor/>}
     <div>
-      <h1 id="lesson-intro-title">{t('aboutTitle')}</h1>
+      <Heading className="lesson-title" id="lesson-intro-title">{t('aboutTitle')}</Heading>
       <p>{t('aboutDescription')}</p>
       <div className="hero-price"><Tag className="price-mark" size={16} aria-hidden="true"/><strong>{lessonPrice}</strong>
         <span>{t('perLesson')}</span><span className="price-divider" aria-hidden="true"/><span>{t('bothModes')}</span></div>
@@ -43,6 +45,35 @@ export function Steps() {
           <span className="step-icon"><Icon size={17} aria-hidden="true"/></span>
           <div><strong>{t(title)}</strong><p>{t(detail)}</p></div>
         </div>)}
+    </div>
+  </section>;
+}
+
+export function CustomProjects({ winter }: { winter: boolean }) {
+  const { t } = useLocale();
+  return <section className={'web-projects' + (winter ? ' has-winter-decor' : '')} id="web-projects" aria-labelledby="web-projects-title">
+    {winter && <WinterProjectDecor/>}
+    <div className="project-copy">
+      <h1 id="web-projects-title">{t('projectsTitle')}</h1>
+      <p>{t('projectsDescription')}</p>
+      <div className="project-terms">
+        <span><Tag size={15} aria-hidden="true"/>{t('projectsPrice')}</span>
+        <span><Clock size={15} aria-hidden="true"/>{t('projectsTime')}</span>
+      </div>
+    </div>
+    <ul className="project-facts" role="list">
+      {([['projectsWeb', CodeXml], ['projectsBots', Bot], ['projectsAutomation', Workflow]] as const)
+        .map(([label, Icon]) => <li key={label}>
+          <span aria-hidden="true"><Icon size={20}/></span>{t(label)}
+        </li>)}
+    </ul>
+    <div className="project-links">
+      <a className="btn accent" href={telegramURL} target="_blank" rel="noopener noreferrer">
+        <Send size={16} aria-hidden="true"/>{t('contactTelegram')}
+      </a>
+      <a className="btn" href="https://github.com/KurumaOfficial" target="_blank" rel="noopener noreferrer">
+        GitHub<ArrowUpRight size={16} aria-hidden="true"/>
+      </a>
     </div>
   </section>;
 }

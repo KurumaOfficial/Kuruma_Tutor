@@ -21,6 +21,7 @@ type Config struct {
 	AdminPassword, AdminHash, SessionSecret, BookingSecret string
 	ContactEmail                                           string
 	Memory, Demo, TrustLocalProxy                          bool
+	CustomProjectsEnabled                                  bool
 	Now                                                    func() time.Time
 	Delivery                                               notify.Delivery
 }
@@ -41,6 +42,13 @@ func ConfigFromEnv() (Config, error) {
 	}
 	c.Demo = os.Getenv("DEMO_MODE") == "1"
 	c.TrustLocalProxy = os.Getenv("TRUST_LOCAL_PROXY") == "1"
+	switch os.Getenv("CUSTOM_PROJECTS_ENABLED") {
+	case "1":
+		c.CustomProjectsEnabled = true
+	case "", "0":
+	default:
+		return c, errors.New("CUSTOM_PROJECTS_ENABLED must be 0 or 1")
+	}
 	c.AdminPassword = os.Getenv("ADMIN_PASSWORD")
 	c.AdminHash = os.Getenv("ADMIN_PASSWORD_HASH")
 	c.SessionSecret = os.Getenv("SESSION_SECRET")

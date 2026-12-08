@@ -14,12 +14,12 @@ export function useLocale() {
   return { lang, change, t: (key: TextKey) => langText(lang, key) };
 }
 
-export function Brand({ winter = false }: { winter?: boolean }) {
+export function Brand({ winter = false, showSubtitle = false }: { winter?: boolean; showSubtitle?: boolean }) {
   const { t } = useLocale();
   const logo = useSyncExternalStore(subscribeTheme, getBrandLogo);
   return <a href="/" className="brand" aria-label="KURUMA Tutor">
     <img className="brand-logo" src={logo} width="435" height="112" alt=""/>
-    <span className="brand-sub">{t('brand')}</span>
+    {showSubtitle && <span className="brand-sub">{t('brand')}</span>}
     {winter && <span className="brand-winter-hat" aria-hidden="true"><span/></span>}
   </a>;
 }

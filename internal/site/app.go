@@ -76,7 +76,7 @@ func NewApp(cfg Config, repo store.Repository, wake chan<- struct{}) (*fiber.App
 	if err != nil {
 		return nil, err
 	}
-	web, err := loadAssets(cfg.ContactEmail)
+	web, err := loadAssets(cfg.ContactEmail, cfg.CustomProjectsEnabled)
 	if err != nil {
 		return nil, err
 	}

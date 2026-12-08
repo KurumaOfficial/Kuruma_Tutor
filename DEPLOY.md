@@ -53,6 +53,8 @@ sudoedit /etc/kuruma/kuruma.env
 
 Если заполнить `CONTACT_EMAIL`, на публичной странице появится контактная ссылка. Подтверждение записи с HTML-разметкой и текстовой версией отправляется ученику, который указал email.
 
+Блок «Розробка на замовлення» по умолчанию скрыт. Чтобы показать его, установите `CUSTOM_PROJECTS_ENABLED=1` в `/etc/kuruma/kuruma.env` и выполните `sudo systemctl restart kuruma`. Значение `0` скрывает блок при следующем запуске. Сборка приложения для переключения не требуется.
+
 ### Подтверждения по почте через Resend
 
 Для отправки реальным получателям подтвердите домен отправителя в Resend. Добавьте в `/etc/kuruma/kuruma.env` настройки серверного ключа и адреса с подтверждённого домена. Для проверки используйте адрес `delivered@resend.dev` и отправителя `onboarding@resend.dev`. [Настройка домена в Resend](https://resend.com/docs/dashboard/domains/introduction) · [Тестовые адреса Resend](https://resend.com/docs/dashboard/emails/send-test-emails).

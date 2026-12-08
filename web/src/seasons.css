@@ -17,7 +17,7 @@
 .brand-winter-hat span {
   inset:9px auto auto 24px;width:8px;height:8px;border-radius:50%;
 }
-.overview.has-winter-decor {
+.has-winter-decor {
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -31,20 +31,20 @@
 .winter-garland {
   position: absolute;
   right: 12px;
-  top: 0;
+  top: 3px;
   width: min(38%, 320px);
   display: grid;
   grid-template-columns: repeat(9,minmax(0,1fr));
   justify-items: center;
-  opacity: .8;
 }
 .winter-garland::before {
   content: "";
   position: absolute;
   inset: -23px 0 auto;
   height: 52px;
-  border-bottom: 1px solid var(--line2);
+  border-bottom: 1px solid var(--active-line);
   border-radius: 0 0 50% 50%;
+  opacity: .65;
 }
 .winter-light {
   --bulb: #eac878;
@@ -73,6 +73,66 @@
 .winter-flake, .winter-flake-small { position: absolute; color:var(--muted);opacity:.42;transform:rotate(-12deg); }
 .winter-flake { right: 25px; bottom: 15px; }
 .winter-flake-small { right: 61px; bottom: 39px; }
+.project-snowman {
+  position:absolute;
+  inset-inline-end:calc(36% + 14px);
+  inset-block-end:23px;
+  width:clamp(66px,8.8vw,128px);
+  height:auto;
+}
+@media (max-width:800px) {
+  .project-snowman {
+    inset-inline-end:var(--project-padding);
+    inset-block-end:var(--project-padding);
+    width:clamp(60px,11.7vw,91px);
+  }
+}
+@media (max-width:460px) {
+  .project-snowman { inset-block-end:calc(var(--project-padding) + 14px); }
+}
+@media (max-width:360px) {
+  .project-snowman { inset-block:var(--project-padding) auto; width:52px; }
+}
+.winter-snow {
+  position:absolute; inset:0; z-index:4; overflow:hidden; pointer-events:none;
+  --snow-core:#f3f8ff; --snow-soft:#86a2c384; --snow-far:#87a4c3a8;
+}
+[data-theme="dark"] .winter-snow { --snow-core:#f7fbfff0; --snow-soft:#d5e7ff8c; --snow-far:#c5d8f7b0; }
+.winter-snow::before,.winter-snow::after {
+  content:""; position:absolute; inset:calc(-1 * var(--snow-drop)) -26px 0;
+  background-size:var(--snow-width) var(--snow-drop);
+  animation:winter-snow-fall var(--snow-duration) linear infinite;
+}
+.winter-snow::before {
+  --snow-width:468px; --snow-drop:429px; --snow-duration:39s; --snow-drift:-17px;
+  opacity:.72; animation-delay:-13s;
+  background-image:
+    radial-gradient(circle at 8% 22%,var(--snow-far) .7px,transparent 1.4px),
+    radial-gradient(circle at 25% 79%,var(--snow-far) .9px,transparent 1.5px),
+    radial-gradient(circle at 38% 43%,var(--snow-far) .65px,transparent 1.35px),
+    radial-gradient(circle at 59% 13%,var(--snow-far) .9px,transparent 1.7px),
+    radial-gradient(circle at 75% 64%,var(--snow-far) 1px,transparent 1.8px),
+    radial-gradient(circle at 94% 91%,var(--snow-far) .6px,transparent 1.4px);
+}
+.winter-snow::after {
+  --snow-width:535px; --snow-drop:509px; --snow-duration:24s; --snow-drift:23px;
+  opacity:.89; animation-delay:-5s;
+  background-image:
+    radial-gradient(circle at 13% 12%,var(--snow-core) 1.65px,var(--snow-soft) 2.45px,transparent 3.25px),
+    radial-gradient(circle at 29% 63%,var(--snow-core) 1.25px,var(--snow-soft) 1.85px,transparent 2.6px),
+    radial-gradient(circle at 49% 91%,var(--snow-core) 1.8px,var(--snow-soft) 2.55px,transparent 3.4px),
+    radial-gradient(circle at 72% 37%,var(--snow-core) 1.4px,var(--snow-soft) 2.05px,transparent 2.9px),
+    radial-gradient(circle at 91% 73%,var(--snow-core) 1.15px,var(--snow-soft) 1.75px,transparent 2.45px);
+}
+@keyframes winter-snow-fall {
+  from { transform:translate3d(0,0,0); }
+  36% { transform:translate3d(var(--snow-drift),calc(var(--snow-drop) * .36),0); }
+  72% { transform:translate3d(calc(var(--snow-drift) * -.55),calc(var(--snow-drop) * .72),0); }
+  to { transform:translate3d(0,var(--snow-drop),0); }
+}
+@media (prefers-reduced-motion:reduce), print {
+  .winter-snow { display:none; }
+}
 .season-preview {
   display: flex;
   align-items: center;
@@ -95,9 +155,7 @@
 @media (max-width:380px) { .season-preview select { min-width:174px; } }
 @media (max-width: 620px) {
   .brand-winter-hat { inset-block-start:-10px;transform:rotate(-14deg) scale(.88); }
-  .winter-garland { right: 6px; width: min(56%, 198px); opacity: .65; }
-  .winter-light { width: 5px; height: 7px; }
-  .winter-light::before { width: 3px; }
+  .winter-garland { right:10px; width:min(78%,255px); }
   .winter-flake { right: 13px; bottom: 10px; width: 15px; height: 15px; }
   .winter-flake-small { display: none; }
 }

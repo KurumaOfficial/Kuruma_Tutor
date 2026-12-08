@@ -6,14 +6,15 @@ import { ContactBubble } from './contacts';
 import { monday, osloDate, shift } from './dates';
 import { json, message } from './http';
 import { langText } from './i18n';
-import { AboutLessons, Footer, Header, Steps } from './landing';
-import { isWinter, WinterPreview, type WinterPreviewMode } from './season';
+import { AboutLessons, CustomProjects, Footer, Header, Steps } from './landing';
+import { isWinter, WinterPreview, WinterSnow, type WinterPreviewMode } from './season';
 import { LanguageProvider, Modal, useLocale } from './ui';
 import './common.css';
 import './public.css';
 import './seasons.css';
 
 const compactQuery = '(max-width: 800px)';
+const customProjectsEnabled = document.querySelector<HTMLMetaElement>('meta[name="custom-projects"]')?.content === 'true';
 type Clock = { now: string; environment: string };
 function useAvailability(start: string, revision: number, enabled: boolean) {
   const [data, setData] = useState<{ start: string; days: Day[] }>();
@@ -62,7 +63,7 @@ function App() {
   const winter = preview && winterOverride !== 'auto' ? winterOverride === 'winter' : isWinter(today);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
 
-  useEffect(() => { document.title = 'KURUMA Tutor — ' + langText(lang, 'hero'); }, [lang]);
+  useEffect(() => { document.title = 'KURUMA — ' + langText(lang, customProjectsEnabled ? 'siteTitle' : 'aboutTitle'); }, [lang]);
   useEffect(() => {
     const query = matchMedia(compactQuery);
     function resize() { setCompact(query.matches); if (!query.matches) setSheet(false); }
@@ -113,10 +114,12 @@ function App() {
   }
   const slots = { day, date: selectedDate, today, last, busy, selectedTime: time, onShiftDate: shiftDate, onSelect: setTime, onBook: openBooking };
   return <>
+    {winter && <WinterSnow/>}
     <Header winter={winter}/>
     <main className="wrap page">
       {preview && <WinterPreview current={winterOverride} onChange={setWinterOverride}/>}
-      <AboutLessons winter={winter}/>
+      {customProjectsEnabled && <CustomProjects winter={winter}/>}
+      <AboutLessons winter={winter} primary={!customProjectsEnabled}/>
       <div className="main-grid">
         <div className="calendar-stack">
           <QuickDays today={today} days={nearest.days} selected={selectedDate ?? ''} busy={nearest.busy}

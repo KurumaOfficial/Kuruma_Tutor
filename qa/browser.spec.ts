@@ -41,12 +41,18 @@ for (const [width, height] of [[1440, 900], [768, 1024], [390, 844], [320, 740]]
     const logo = header.locator('.brand-logo');
     await expect(logo).toHaveAttribute('src', /^\/brand\/kuruma-logo(?:-dark)?\.svg$/);
     await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-    await expect(header.getByText('Персональні заняття')).toBeVisible();
+    await expect(header.locator('.brand-sub')).toHaveCount(0);
     await expect(header.getByRole('link', { name: 'Записатися' })).toHaveCount(0);
-    const firstBlock = page.getByRole('main').locator(':scope > section').nth(0);
-    await expect(firstBlock.getByRole('heading', { level: 1 })).toHaveText('Уроки програмування з нуля');
-    await expect(firstBlock.getByText('250 kr')).toBeVisible();
-    await expect(firstBlock.locator('.lesson-fact-number')).toHaveText(['1', '2', '3']);
+    const introductions = page.getByRole('main').locator(':scope > section');
+    await expect(introductions.nth(0).getByRole('heading', { level: 1 })).toHaveText('Розробка на замовлення');
+    const lessons = introductions.nth(1);
+    await expect(lessons.getByRole('heading', { level: 2 })).toHaveText('Уроки програмування з нуля');
+    await expect(lessons.getByText('250 kr')).toBeVisible();
+    await expect(lessons.locator('.lesson-fact-number')).toHaveText(['1', '2', '3']);
+    const gradients = await introductions.evaluateAll((sections) =>
+      sections.slice(0, 2).map((section) => getComputedStyle(section).backgroundImage));
+    expect(gradients.every((gradient) => gradient.includes('linear-gradient'))).toBe(true);
+    expect(gradients[0]).not.toBe(gradients[1]);
     await expect(page.locator('.booking-intro')).toHaveCount(0);
     const quickDays = page.getByRole('region', { name: 'Найближчі вільні дні' });
     await expect(quickDays.getByText('Знайдіть зручний час для заняття', { exact: true })).toBeVisible();
@@ -452,19 +458,83 @@ test('Telegram bubble opens the private chat link and stays clear of booking dia
   await expect(trigger).toBeVisible();
 });
 
+test('custom development leads the homepage and shows services and direct contacts in all languages', async ({ page }) => {
+  await page.setViewportSize({ width:320,height:740 });
+  await page.goto('/');
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('link')).toHaveCount(1);
+  for (const [language, title, services, estimate, price, time, contact] of [
+    ['Українська', 'Розробка на замовлення', ['Сайти та вебзастосунки', 'Telegram-боти', 'Автоматизація та інтеграції'], 'вартість і терміни', 'Від 500 kr', 'Від 1 тижня', 'Написати в Telegram'],
+    ['Русский', 'Разработка на заказ', ['Сайты и веб-приложения', 'Telegram-боты', 'Автоматизация и интеграции'], 'стоимость и сроки', 'От 500 kr', 'От 1 недели', 'Написать в Telegram'],
+    ['English', 'Custom development', ['Websites and web apps', 'Telegram bots', 'Automation and integrations'], 'cost and timeline', 'From 500 kr', 'From 1 week', 'Message on Telegram'],
+    ['Norsk bokmål', 'Skreddersydd utvikling', ['Nettsider og nettapper', 'Telegram-boter', 'Automatisering og integrasjoner'], 'pris og leveringstid', 'Fra 500 kr', 'Fra 1 uke', 'Send melding på Telegram'],
+  ] as const) {
+    await chooseLanguage(page, language);
+    const projects = page.getByRole('region', { name: title, exact: true });
+    await expect(projects.getByRole('heading', { name: title, level: 1 })).toBeInViewport();
+    await expect(projects.getByRole('listitem')).toHaveText([...services]);
+    await expect(projects).toContainText(estimate);
+    await expect(projects.locator('.project-terms span')).toHaveText([price, time]);
+    await expect(projects.getByRole('link', { name: contact, exact: true })).toHaveAttribute('href', 'https://t.me/Kuruma31');
+    await expect(projects.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', 'https://github.com/KurumaOfficial');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBe(0);
+  }
+});
+
+test('a disabled projects block leaves lessons and booking on the homepage', async ({ page }) => {
+  await page.route('**/?custom-projects=1', async (route) => {
+    const response = await route.fetch();
+    const html = (await response.text()).replace(/(<meta name="custom-projects" content=")[^"]+/, '$1false');
+    await route.fulfill({ response, body: html });
+  });
+  await page.goto('/?custom-projects=1');
+  const first = page.getByRole('main').locator(':scope > section').first();
+  await expect(first.getByRole('heading', { name: 'Уроки програмування з нуля', level: 1 })).toBeVisible();
+  await expect(page.locator('#web-projects')).toHaveCount(0);
+  await expect(page).toHaveTitle('KURUMA — Уроки програмування з нуля');
+  await expect(page.locator('.quick-day').first()).toBeVisible();
+});
+
 test('winter preview adds decoration without recoloring cards', async ({ page }) => {
   await page.goto('/');
   const picker = page.getByLabel('Тест оформлення');
-  const decoration = page.locator('.winter-decor');
+  const decoration = page.locator('.lesson-intro .winter-decor');
+  const snowman = page.locator('#web-projects .project-snowman');
+  const snow = page.locator('.winter-snow');
   const hat = page.getByRole('banner').locator('.brand-winter-hat');
   const card = page.locator('.quick-day').first();
   const color = () => card.evaluate((element) => getComputedStyle(element).backgroundColor);
   await expect(picker).toBeVisible();
   await expect(decoration).toHaveCount(0);
+  await expect(snowman).toHaveCount(0);
+  await expect(snow).toHaveCount(0);
   await expect(hat).toHaveCount(0);
   const original = await color();
   await picker.selectOption('winter');
   await expect(decoration).toHaveCount(1);
+  await expect(snowman).toBeVisible();
+  await expect(snowman).toHaveAttribute('src', /winter-snowman-[\w-]+\.svg$|^data:image\/svg\+xml/);
+  await expect.poll(() => snowman.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator('#web-projects .winter-decor')).toHaveAttribute('aria-hidden', 'true');
+  await expect(snowman).toHaveCSS('pointer-events', 'none');
+  await expect(snow).toBeHidden();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(snow).toBeVisible();
+  await expect(snow).toHaveCSS('pointer-events', 'none');
+  expect(await snow.evaluate((element) => getComputedStyle(element, '::before').animationName)).toBe('winter-snow-fall');
+  const snowPosition = () => snow.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return { top: bounds.top, bottom: bounds.bottom, scroll: window.scrollY };
+  });
+  const initialSnow = await snowPosition();
+  const footer = await page.getByRole('contentinfo').boundingBox();
+  expect(initialSnow.bottom).toBeGreaterThanOrEqual(footer!.y + footer!.height - 1);
+  await page.evaluate(() => window.scrollBy({ top: 280, behavior: 'instant' }));
+  const scrolledSnow = await snowPosition();
+  expect(scrolledSnow.scroll).toBeGreaterThan(initialSnow.scroll);
+  expect(scrolledSnow.top - initialSnow.top).toBeCloseTo(initialSnow.scroll - scrolledSnow.scroll);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await expect(hat).toBeVisible();
   const bulbs = decoration.locator('.winter-light');
   await expect(bulbs).toHaveCount(9);
@@ -473,12 +543,26 @@ test('winter preview adds decoration without recoloring cards', async ({ page })
   )).toEqual(['rgb(234, 200, 120)', 'rgb(154, 205, 192)', 'rgb(213, 182, 228)']);
   expect(await color()).toBe(original);
   await page.setViewportSize({ width:320,height:740 });
+  const snowmanBounds = (await snowman.boundingBox())!;
+  const actionsBounds = (await page.locator('#web-projects .project-links').boundingBox())!;
+  expect(snowmanBounds.y + snowmanBounds.height).toBeLessThan(actionsBounds.y);
+  expect(snowmanBounds.x + snowmanBounds.width).toBeLessThan(320);
+  const garlandBounds = (await decoration.locator('.winter-garland').boundingBox())!;
+  const lessons = page.locator('.lesson-intro');
+  const lessonBounds = (await lessons.boundingBox())!;
+  const lessonTitleBounds = (await lessons.getByRole('heading').boundingBox())!;
+  expect(garlandBounds.width).toBeGreaterThan(lessonBounds.width * 0.7);
+  expect(garlandBounds.y + garlandBounds.height).toBeLessThan(lessonTitleBounds.y);
+  await expect(bulbs.first()).toHaveCSS('width', '6px');
+  await expect(bulbs.first()).toHaveCSS('height', '9px');
   const hatBounds = (await hat.boundingBox())!;
   expect(hatBounds.x).toBeGreaterThanOrEqual(0);
   expect(hatBounds.y).toBeGreaterThanOrEqual(0);
   expect(hatBounds.x + hatBounds.width).toBeLessThan(320);
   await picker.selectOption('off');
   await expect(decoration).toHaveCount(0);
+  await expect(snowman).toHaveCount(0);
+  await expect(snow).toHaveCount(0);
   await expect(hat).toHaveCount(0);
   await picker.selectOption('auto');
   await expect(decoration).toHaveCount(0);
@@ -500,7 +584,9 @@ test('winter decoration follows December through February in Oslo', async ({ pag
     const availability = page.waitForResponse((response) => response.url().includes('/api/v1/availability'));
     await page.goto('/');
     await availability;
-    await expect(page.locator('.winter-decor')).toHaveCount(visible ? 1 : 0);
+    await expect(page.locator('.lesson-intro .winter-decor')).toHaveCount(visible ? 1 : 0);
+    await expect(page.locator('.project-snowman')).toHaveCount(visible ? 1 : 0);
+    await expect(page.locator('.winter-snow')).toHaveCount(visible ? 1 : 0);
     await expect(page.getByRole('banner').locator('.brand-winter-hat')).toHaveCount(visible ? 1 : 0);
     await expect(page.getByLabel('Тест оформлення')).toHaveCount(0);
   }

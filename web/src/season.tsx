@@ -1,6 +1,8 @@
 import { Snowflake } from 'lucide-react';
 import { useLocale } from './ui';
 
+const snowmanURL = new URL('./media/winter-snowman.svg?no-inline', import.meta.url).href;
+
 export type WinterPreviewMode = 'auto' | 'winter' | 'off';
 
 export function isWinter(osloDay: string): boolean {
@@ -15,6 +17,16 @@ export function WinterDecor() {
     </div>
     <Snowflake className="winter-flake" size={20} strokeWidth={1.25}/>
     <Snowflake className="winter-flake-small" size={13} strokeWidth={1.25}/>
+  </div>;
+}
+
+export function WinterSnow() {
+  return <div className="winter-snow" aria-hidden="true"/>;
+}
+
+export function WinterProjectDecor() {
+  return <div className="winter-decor" aria-hidden="true">
+    <img className="project-snowman" src={snowmanURL} alt="" width={148} height={176} decoding="async"/>
   </div>;
 }
 

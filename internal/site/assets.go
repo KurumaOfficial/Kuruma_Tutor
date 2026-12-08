@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"mime"
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -60,7 +61,7 @@ func CheckBundle() error {
 	return nil
 }
 
-func loadAssets(contactEmail string) (*assets, error) {
+func loadAssets(contactEmail string, customProjectsEnabled bool) (*assets, error) {
 	var result assets
 	for name, asset := range map[string]*fileAsset{"kuruma-logo.svg": &result.logo, "kuruma-icon.svg": &result.favicon} {
 		data, err := bundle.ReadFile("branding/" + name)
@@ -85,7 +86,18 @@ func loadAssets(contactEmail string) (*assets, error) {
 			continue
 		}
 		if site.dir == "public" {
-			data = bytes.ReplaceAll(data, []byte("KT_CONTACT_PLACEHOLDER"), []byte(html.EscapeString(contactEmail)))
+			title := "KURUMA — Уроки програмування з нуля"
+			description := "Індивідуальні уроки програмування з нуля для дітей та дорослих, онлайн або очно."
+			if customProjectsEnabled {
+				title = "KURUMA — Розробка на замовлення та уроки програмування"
+				description = "Розробка сайтів і Telegram-ботів, автоматизація на замовлення та індивідуальні уроки програмування з нуля."
+			}
+			data = []byte(strings.NewReplacer(
+				"KT_CONTACT_PLACEHOLDER", html.EscapeString(contactEmail),
+				"KT_CUSTOM_PROJECTS_ENABLED", strconv.FormatBool(customProjectsEnabled),
+				"KT_PUBLIC_TITLE", title,
+				"KT_PUBLIC_DESCRIPTION", description,
+			).Replace(string(data)))
 		}
 		*site.page = newAsset("index.html", data)
 		*site.assets = make(map[string]fileAsset)
