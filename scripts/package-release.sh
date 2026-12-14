@@ -18,8 +18,13 @@ for arch in amd64 arm64; do
   mkdir -p "$stage/bin/$arch"
   CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags='-s -w' -o "$stage/bin/$arch/kuruma" ./cmd/kuruma
 done
-tar --owner=0 --group=0 --numeric-owner --sort=name --mode='u+rwX,go+rX,go-w' \
-  --mtime="@$(git log -1 --format=%ct)" -czf "release/$archive" -C "$stage" bin deploy .env.example README.md DEPLOY.md QUALITY.md
-cd release
-sha256sum "$archive" > SHA256SUMS
-sha256sum -c SHA256SUMS
+# Set executable bits explicitly, including when building under Git for Windows.
+options=(--owner=0 --group=0 --numeric-owner --sort=name --mtime="@$(git log -1 --format=%ct)")
+tar "${options[@]}" --mode=0755 -cf "$stage/linux.tar" -C "$stage" bin
+tar "${options[@]}" --mode='u=rwX,go=rX' -rf "$stage/linux.tar" -C "$stage" deploy .env.example README.md DEPLOY.md QUALITY.md
+gzip -n -c "$stage/linux.tar" > "release/$archive"
+(
+  cd release
+  sha256sum --text "$archive" > SHA256SUMS
+  sha256sum -c SHA256SUMS
+)
