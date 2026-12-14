@@ -25,12 +25,12 @@ jobs:
       - run: go test -race ./cmd/... ./internal/...
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./cmd/... ./internal/...
       - run: npm audit --audit-level=moderate
-      - run: npx playwright install --with-deps chromium
-      - name: Check screenshot input in a local Chromium fixture
+      - name: Check screenshot input with the runner's installed Chrome
         run: |
-          export KT_TEST_CHROME="$(node -p "require('playwright').chromium.executablePath()")"
-          test -x "$KT_TEST_CHROME"
-          go test -count=1 -run '^TestChromiumQuiz$' ./internal/quiz
+          chrome=$(command -v google-chrome)
+          "$chrome" --version
+          KT_TEST_CHROME="$chrome" go test -v -count=1 -run '^TestChromiumQuiz$' ./internal/quiz
+      - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
       - run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o kuruma ./cmd/kuruma
       - name: Package Linux binaries and deployment templates
