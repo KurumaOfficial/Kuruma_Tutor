@@ -177,7 +177,7 @@ func Text(s string, min, max int, multiline bool) (string, error) {
 		return "", Invalid("Недопустимая длина текста.")
 	}
 	for _, r := range s {
-		if unicode.IsControl(r) && !(multiline && (r == '\n' || r == '\t')) {
+		if unicode.IsControl(r) && (!multiline || (r != '\n' && r != '\t')) {
 			return "", Invalid("Недопустимый символ.")
 		}
 	}

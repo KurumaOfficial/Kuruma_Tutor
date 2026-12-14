@@ -27,6 +27,7 @@ type server struct {
 	authGate, writeGate chan struct{}
 	wake                chan<- struct{}
 	web                 *assets
+	quizzes             quizManager
 }
 type errorResponse struct {
 	Error struct {
@@ -86,6 +87,7 @@ func NewApp(cfg Config, repo store.Repository, wake chan<- struct{}) (*fiber.App
 		Concurrency: 512, ReadBufferSize: 8192, StrictRouting: true, CaseSensitive: true, ErrorHandler: handleError,
 	})
 	app.Use(recover.New(), s.headers)
+	app.Hooks().OnPreShutdown(s.quizzes.shutdown)
 	app.Get("/", s.home)
 	app.Get("/brand/kuruma-logo.svg", s.brandLogo)
 	app.Get("/brand/kuruma-logo-dark.svg", s.brandLogoDark)
@@ -109,8 +111,12 @@ func NewApp(cfg Config, repo store.Repository, wake chan<- struct{}) (*fiber.App
 	app.Post("/api/v1/admin/login", s.originGuard, s.rate("login", 6, 10*time.Minute), s.login)
 	admin := app.Group("/api/v1/admin", s.requireSession, s.originGuard, s.requireCSRF)
 	admin.Get("/session", func(c fiber.Ctx) error {
-		return c.JSON(fiber.Map{"csrfToken": sessionFrom(c).csrf, "demo": cfg.Demo, "now": cfg.Now().UTC()})
+		return c.JSON(fiber.Map{"csrfToken": sessionFrom(c).csrf, "demo": cfg.Demo, "now": cfg.Now().UTC(), "quizEnabled": cfg.Quiz != nil})
 	})
+	admin.Get("/quiz", s.quizStatus)
+	admin.Get("/quiz/:id/frame", s.quizFrame)
+	admin.Post("/quiz", s.startQuiz)
+	admin.Delete("/quiz/:id", s.stopQuiz)
 	admin.Post("/logout", s.logout)
 	admin.Get("/bookings", s.adminBookings)
 	admin.Post("/bookings/:id/cancel", s.writePermit, s.cancelBooking)
@@ -250,7 +256,11 @@ func (s *server) login(c fiber.Ctx) error {
 	if input.Password == "" || !s.password.matches(input.Password) {
 		return fail(c, 401, "unauthorized", "Неверный пароль.")
 	}
+	previous, hadSession := s.sessions.find(c)
 	entry, ok := s.sessions.issue(c)
+	if hadSession {
+		s.quizzes.forget(previous.csrf)
+	}
 	if !ok {
 		return tooMany(c, 60)
 	}
@@ -258,5 +268,6 @@ func (s *server) login(c fiber.Ctx) error {
 }
 func (s *server) logout(c fiber.Ctx) error {
 	s.sessions.remove(c)
+	s.quizzes.forget(sessionFrom(c).csrf)
 	return c.SendStatus(fiber.StatusNoContent)
 }

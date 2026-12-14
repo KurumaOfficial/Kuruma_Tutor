@@ -78,9 +78,9 @@ export function Blocks({ data, today, busy, onAdd, onRemove }: {
     <div className="p-head"><div><h2 className="p-title" id="block-title">{a('closeDate')}</h2><p className="p-sub">{a('closeDateSub')}</p></div></div>
     <div className="form-pad"><form onSubmit={add}>
       <div className="field"><label htmlFor="block-date">{a('date')}</label>
-        <input className="field-input" id="block-date" name="date" type="date" min={today} required/></div>
+        <input className="field-input" id="block-date" name="date" type="date" min={today} required disabled={busy}/></div>
       <div className="field"><label htmlFor="block-reason">{a('reason')}</label>
-        <input className="field-input" id="block-reason" name="reason" maxLength={180} placeholder={a('reasonPlaceholder')}/></div>
+        <input className="field-input" id="block-reason" name="reason" maxLength={90} disabled={busy} placeholder={a('reasonPlaceholder')}/></div>
       <button className="btn full" type="submit" disabled={busy}>{a('blockDate')}</button>
     </form><div className="block-list">
       {data.map((block) => <div key={block.date} className="block-row">
@@ -129,9 +129,9 @@ export function WeekEditor({ initial, busy, save }: {
       const row = rows[i]!;
       return <div key={i} className="week-row">
         <label htmlFor={'weekly-' + i}>{weekdays[i]}</label>
-        <button type="button" role="switch" aria-label={weekdays[i]} aria-checked={row.enabled} className={'switch' + (row.enabled ? ' on' : '')}
+        <button type="button" role="switch" disabled={busy} aria-label={weekdays[i]} aria-checked={row.enabled} className={'switch' + (row.enabled ? ' on' : '')}
           onClick={() => update(i, { enabled: !row.enabled })}/>
-        <input id={'weekly-' + i} className="field-input" type="text" disabled={!row.enabled}
+        <input id={'weekly-' + i} className="field-input" type="text" disabled={!row.enabled || busy}
           value={row.value} maxLength={240} placeholder="16:00, 17:30, 19:00" onChange={(event) => update(i, { value: event.target.value })}/>
       </div>;
     })}</div>

@@ -366,6 +366,49 @@ test('theme menu supports arrow keys, escape, tab and click outside', async ({ p
   await expect(menu).toBeHidden();
 });
 
+test('calendar fetches the extended range on demand and keeps a later selection', async ({ page }) => {
+  const ranges: number[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname !== '/api/v1/availability') return;
+    const dates = url.searchParams;
+    ranges.push((Date.parse(dates.get('to')!) - Date.parse(dates.get('from')!)) / 86400000 + 1);
+  });
+  await page.goto('/?lang=en');
+  await expect(page.locator('.quick-day')).toHaveCount(6);
+  expect(ranges.length).toBeGreaterThan(0);
+  expect(Math.max(...ranges)).toBeLessThanOrEqual(51);
+  await page.locator('.calendar-toggle').click();
+  const later = page.locator('#date-2027-08-02');
+  await expect(later).toBeEnabled();
+  expect(ranges).toContain(182);
+  await later.click();
+  await page.locator('.calendar-toggle').click();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#chosen-date')).toHaveText('2 August');
+  await expect(page.getByRole('button', { name: '16:00', exact: true })).toBeEnabled();
+});
+
+test('booking validates Unicode name and note lengths before sending', async ({ page }) => {
+  await openBooking(page);
+  let sent = 0;
+  await page.route('**/api/v1/bookings', (route) => { sent++; return route.fulfill({ status: 409, json: { error: { code: 'slot_conflict' } } }); });
+  const submit = page.getByRole('button', { name: 'Подтвердить запись' });
+  await enterBooking(page, 'Ю'.repeat(81));
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('80');
+  await expect(page.locator('#student-name')).toBeFocused();
+  await page.locator('#student-name').fill('Ю'.repeat(80));
+  await page.locator('#student-note').fill('і'.repeat(601));
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('600');
+  await expect(page.locator('#student-note')).toBeFocused();
+  expect(sent).toBe(0);
+  await page.locator('#student-note').fill('🎓'.repeat(600));
+  await submit.click();
+  await expect.poll(() => sent).toBe(1);
+});
+
 test('booking network retry reuses the request key and handles a stale slot', async ({ page, request }) => {
   await openBooking(page, '19:00');
   await enterBooking(page, 'QA Network');

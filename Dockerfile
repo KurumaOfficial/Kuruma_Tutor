@@ -15,7 +15,10 @@ COPY --from=frontend /src/internal/site/bundle ./internal/site/bundle
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/kuruma ./cmd/kuruma
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+ARG WITH_QUIZ=0
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && if [ "$WITH_QUIZ" = 1 ]; then apt-get install -y --no-install-recommends chromium chromium-sandbox fonts-liberation; fi \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=backend /out/kuruma /usr/local/bin/kuruma
 USER 11001:11001
 EXPOSE 8080

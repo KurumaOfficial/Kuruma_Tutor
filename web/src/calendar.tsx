@@ -9,6 +9,7 @@ export type Slot = { time: string; available: boolean; startAt: string; endAt: s
 export type Day = { date: string; status: Status; slots: Slot[] };
 const legend: Status[] = ['free', 'partial', 'busy', 'closed'];
 const calendarWeeks = 26;
+export const quickDayCount = 45;
 export const calendarPageDays = calendarWeeks * 7;
 export const lastCalendarOffset = calendarWeeks + 1;
 
@@ -17,7 +18,7 @@ export function QuickDays({ today, days, selected, busy, error, expanded, onSele
   onSelect: (date: string, time: string) => void; onToggle: () => void; onRetry: () => void;
 }) {
   const { lang, t } = useLocale();
-  const end = shift(today, 44);
+  const end = shift(today, quickDayCount - 1);
   const upcoming = days.filter(({ date }) => date >= today && date <= end)
     .map(({ date, status, slots }) => ({ date, status, times: slots.filter(({ available }) => available).map(({ time }) => time) }))
     .filter(({ times }) => times.length).slice(0, 6);
@@ -54,6 +55,7 @@ export function Heatmap({ start, today, days, offset, selected, busy, error, onO
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const firstAllowed = start > today ? start : today;
   const lastAllowed = shift(today, 364);
+  const tabDate = selected >= firstAllowed && selected <= lastAllowed && selected <= shift(start, calendarPageDays - 1) ? selected : firstAllowed;
   const numbers = useMemo(() => Array.from({ length: calendarPageDays }, (_, i) => shift(start, i)), [start]);
   const dates = useMemo(() => new Map(days.map((day) => [day.date, day])), [days]);
   const months = useMemo(() => {
@@ -106,7 +108,7 @@ export function Heatmap({ start, today, days, offset, selected, busy, error, onO
               const label = labelDate(date, 'long', lang) + ' · ' + t(key);
               return <button key={date} id={'date-' + date} data-date={date} type="button" className={'cell ' + status + (active ? ' active' : '')}
                 ref={(button) => { if (button) buttons.current.set(date, button); else buttons.current.delete(date); }}
-                aria-label={label} title={label} aria-pressed={active} tabIndex={date === (selected || firstAllowed) ? 0 : -1}
+                aria-label={label} title={label} aria-pressed={active} tabIndex={date === tabDate ? 0 : -1}
                 disabled={!day || date < today || date > lastAllowed} onKeyDown={(event) => navigate(event, date)} onClick={() => onSelect(date)}>
                 {Number(date.slice(-2))}
               </button>;

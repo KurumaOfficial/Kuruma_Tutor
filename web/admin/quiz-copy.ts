@@ -1,0 +1,56 @@
+import type { Lang } from '../src/i18n';
+
+const strings = {
+  lessons: ['Заняття', 'Занятия', 'Lessons', 'Timer'],
+  tests: ['ШІ-тести', 'ИИ-тесты', 'AI quizzes', 'KI-tester'],
+  title: ['Тести «На Урок»', 'Тесты «На Урок»', 'На Урок quizzes', 'Tester på На Урок'],
+  description: [
+    'Вставте посилання від учителя. ШІ відкриє тест, вибере й надішле відповіді від вказаного імені.',
+    'Вставьте ссылку от учителя. ИИ откроет тест, выберет и отправит ответы от указанного имени.',
+    'Paste the teacher’s link. AI will open the quiz, choose answers and submit them under the name you enter.',
+    'Lim inn lenken fra læreren. KI åpner testen, velger svar og sender dem inn med navnet du oppgir.',
+  ],
+  setup: ['Учасник тесту', 'Участник теста', 'Quiz participant', 'Deltaker'],
+  link: ['Посилання на тест', 'Ссылка на тест', 'Quiz link', 'Lenke til testen'],
+  name: ['Прізвище та ім’я', 'Фамилия и имя', 'Surname and first name', 'Etternavn og fornavn'],
+  example: ['Шевченко Олена', 'Шевченко Елена', 'Smith Alex', 'Hansen Nora'],
+  invalidLink: ['Скопіюйте повне посилання «На Урок» з кодом учителя.', 'Скопируйте полную ссылку «На Урок» с кодом учителя.', 'Copy the full На Урок link with the teacher’s code.', 'Kopier hele lenken til На Урок med lærerens kode.'],
+  invalidName: ['Вкажіть прізвище та ім’я, до 80 символів.', 'Укажите фамилию и имя, до 80 символов.', 'Enter a surname and first name, up to 80 characters.', 'Oppgi etternavn og fornavn, maks 80 tegn.'],
+  start: ['Пройти тест з ШІ', 'Пройти тест с ИИ', 'Run quiz with AI', 'Start testen med KI'],
+  stop: ['Зупинити', 'Остановить', 'Stop', 'Stopp'],
+  clear: ['Очистити', 'Очистить', 'Clear', 'Tøm'],
+  running: ['Виконується', 'В процессе', 'In progress', 'Pågår'],
+  step: ['Крок', 'Шаг', 'Step', 'Trinn'],
+  done: ['Тест завершено', 'Тест завершён', 'Quiz complete', 'Test fullført'],
+  stopped: ['Виконання зупинено', 'Выполнение остановлено', 'Run stopped', 'Testen er stoppet'],
+  screen: ['Екран тесту', 'Экран теста', 'Quiz screen', 'Testskjerm'],
+  idle: ['Очікує запуску', 'Ожидает запуска', 'Ready to start', 'Klar til start'],
+  preview: ['Тут з’являться знімки екрана та результат.', 'Здесь появятся снимки экрана и результат.', 'Screenshots and the result will appear here.', 'Her vises skjermbilder og resultatet.'],
+  note: [
+    'DeepSeek отримує знімки екрана, на яких може бути видно ім’я. Відповіді можуть містити помилки.',
+    'DeepSeek получает снимки экрана, на которых может быть видно имя. В ответах возможны ошибки.',
+    'DeepSeek receives screenshots that may show the participant’s name. Answers may be incorrect.',
+    'DeepSeek mottar skjermbilder der navnet kan være synlig. Svarene kan inneholde feil.',
+  ],
+  limits: ['До 15 хв · 96 кроків · 6 запусків на годину', 'До 15 мин · 96 шагов · 6 запусков в час', 'Up to 15 min · 96 steps · 6 runs per hour', 'Opptil 15 min · 96 trinn · 6 tester i timen'],
+  disabled: ['Для запуску налаштуйте ключ DeepSeek на сервері.', 'Для запуска настройте ключ DeepSeek на сервере.', 'Configure the DeepSeek key on the server to start.', 'Konfigurer DeepSeek-nøkkelen på serveren for å starte.'],
+  demo: ['У деморежимі зовнішні запити вимкнено.', 'В деморежиме внешние запросы отключены.', 'External requests are disabled in demo mode.', 'Eksterne forespørsler er deaktivert i demomodus.'],
+  opening: ['Відкриваємо тест…', 'Открываем тест…', 'Opening quiz…', 'Åpner testen…'],
+  reading: ['ШІ аналізує зображення…', 'ИИ анализирует изображение…', 'AI is reading the screenshot…', 'KI leser skjermbildet…'],
+  wait: ['Чекаємо на наступний екран…', 'Ждём следующий экран…', 'Waiting for the next screen…', 'Venter på neste skjermbilde…'],
+  failed: ['Тест перервано', 'Тест прерван', 'Quiz interrupted', 'Testen ble avbrutt'],
+  busy: ['Інший тест ще триває.', 'Другой тест ещё выполняется.', 'Another quiz is still running.', 'En annen test pågår.'],
+  blocked: ['Перевірте код, доступність тесту та запит на ручну перевірку.', 'Проверьте код, доступность теста и запрос на ручную проверку.', 'Check the code, quiz availability and any manual verification request.', 'Sjekk koden, tilgangen til testen og eventuelle krav om manuell bekreftelse.'],
+  browser: ['Не вдалося відкрити тест. Перевірте Chromium на сервері та доступ до «На Урок».', 'Не удалось открыть тест. Проверьте Chromium на сервере и доступ к «На Урок».', 'Could not open the quiz. Check Chromium on the server and access to На Урок.', 'Kunne ikke åpne testen. Sjekk Chromium på serveren og tilgangen til На Урок.'],
+  model: ['Не вдалося отримати коректну відповідь від DeepSeek.', 'Не удалось получить корректный ответ от DeepSeek.', 'Could not get a valid response from DeepSeek.', 'Fikk ikke et gyldig svar fra DeepSeek.'],
+  access: ['Перевірте ключ, баланс і ліміти DeepSeek.', 'Проверьте ключ, баланс и лимиты DeepSeek.', 'Check your DeepSeek key, balance and rate limits.', 'Sjekk nøkkel, saldo og grenser hos DeepSeek.'],
+  stalled: ['Екран не змінюється. Перевірте останній знімок.', 'Экран не меняется. Проверьте последний снимок.', 'No progress detected. Check the last screenshot.', 'Ingen fremgang. Sjekk siste skjermbilde.'],
+  limit: ['Вичерпано ліміт часу або кроків.', 'Исчерпан лимит времени или шагов.', 'Time or step limit reached.', 'Tidsgrensen eller antall trinn er nådd.'],
+  expires: ['Останній знімок доступний 10 хвилин після завершення.', 'Последний снимок доступен 10 минут после завершения.', 'The last screenshot is available for 10 minutes after the run.', 'Siste skjermbilde er tilgjengelig i 10 minutter etter testen.'],
+  retry: ['Оновити стан', 'Обновить статус', 'Refresh status', 'Oppdater status'],
+  frameError: ['Не вдалося завантажити знімок.', 'Не удалось загрузить снимок.', 'Could not load screenshot.', 'Kunne ikke laste inn skjermbildet.'],
+} satisfies Record<string, [string, string, string, string]>;
+
+export type QuizKey = keyof typeof strings;
+const column = { uk: 0, ru: 1, en: 2, nb: 3 } as const;
+export function quizText(lang: Lang, key: QuizKey) { return strings[key][column[lang]]; }

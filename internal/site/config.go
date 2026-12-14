@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/mail"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"ivankhm.com/kuruma-tutor/internal/notify"
+	"ivankhm.com/kuruma-tutor/internal/quiz"
 )
 
 type Config struct {
@@ -24,6 +26,7 @@ type Config struct {
 	CustomProjectsEnabled                                  bool
 	Now                                                    func() time.Time
 	Delivery                                               notify.Delivery
+	Quiz                                                   quiz.Runner
 }
 
 func ConfigFromEnv() (Config, error) {
@@ -161,7 +164,40 @@ func ConfigFromEnv() (Config, error) {
 		return c, errors.New("external delivery disabled in benchmark")
 	}
 	c.Delivery.Telegram = notify.NewTelegram(token, chat)
+	if c.Environment != "benchmark" {
+		c.Quiz, err = quizFromEnv()
+		if err != nil {
+			return c, err
+		}
+	}
 	return c, nil
+}
+
+var deepSeekKey = regexp.MustCompile(`^sk-[A-Za-z0-9_-]{16,200}$`)
+
+func quizFromEnv() (quiz.Runner, error) {
+	key, path := os.Getenv("DEEPSEEK_API_KEY"), os.Getenv("DEEPSEEK_API_KEY_FILE")
+	if path != "" {
+		if key != "" {
+			return nil, errors.New("configure only one DeepSeek key source")
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			return nil, errors.New("cannot open DEEPSEEK_API_KEY_FILE")
+		}
+		defer file.Close()
+		value, err := io.ReadAll(io.LimitReader(file, 512))
+		if err != nil || len(value) == 512 {
+			return nil, errors.New("cannot read DEEPSEEK_API_KEY_FILE")
+		}
+		key = strings.TrimSpace(string(value))
+	} else if key == "" {
+		return nil, nil
+	}
+	if !deepSeekKey.MatchString(key) {
+		return nil, errors.New("invalid DeepSeek key format")
+	}
+	return quiz.New(key, os.Getenv("QUIZ_CHROME_PATH")), nil
 }
 
 var botTokenPattern = regexp.MustCompile(`^[0-9]{6,16}:[a-zA-Z0-9_-]{25,100}$`)

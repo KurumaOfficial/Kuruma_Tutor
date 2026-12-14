@@ -64,7 +64,7 @@ func googleClient(id string) (*sheetsAPI, error) {
 		DetectOpts: &credentials.DetectOptions{Scopes: []string{sheetsScope}},
 	})
 	if err != nil {
-		return nil, errors.New("Google Sheets ADC unavailable; configure the service account")
+		return nil, errors.New("cannot load Google Sheets ADC for the service account")
 	}
 	client.Timeout = 10 * time.Second
 	return &sheetsAPI{client: client, base: "https://sheets.googleapis.com/v4/spreadsheets/" + url.PathEscape(id)}, nil
@@ -110,7 +110,7 @@ func (s *sheetsAPI) do(ctx context.Context, method, path string, data []byte, ou
 	}
 	res, err := s.client.Do(req)
 	if err != nil {
-		return errors.New("Google Sheets request failed")
+		return errors.New("request to Google Sheets failed")
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {

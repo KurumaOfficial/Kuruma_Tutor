@@ -26,5 +26,41 @@ jobs:
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./cmd/... ./internal/...
       - run: npm audit --audit-level=moderate
       - run: npx playwright install --with-deps chromium
+      - name: Check screenshot input in a local Chromium fixture
+        run: |
+          export KT_TEST_CHROME="$(node -p "require('playwright').chromium.executablePath()")"
+          test -x "$KT_TEST_CHROME"
+          go test -count=1 -run '^TestChromiumQuiz$' ./internal/quiz
       - run: npm run test:browser
       - run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o kuruma ./cmd/kuruma
+      - name: Package Linux binaries and deployment templates
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: bash scripts/package-release.sh "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: kuruma-linux
+          if-no-files-found: error
+          path: |
+            release/kuruma-tutor-*-linux.tar.gz
+            release/SHA256SUMS
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: kuruma-linux
+      - name: Publish the verified tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "KURUMA Tutor ${GITHUB_REF_NAME#v}" --generate-notes \
+            --notes "[Установка и обновление на Debian](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/DEPLOY.md) · [Изменения](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md) · [Проверки](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" \
+            "kuruma-tutor-$GITHUB_REF_NAME-linux.tar.gz" SHA256SUMS

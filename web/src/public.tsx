@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { type Attempt, BookingDialog, type DayTime } from './booking-dialog';
-import { calendarPageDays, lastCalendarOffset, type Day, Heatmap, QuickDays, Slots } from './calendar';
+import { calendarPageDays, lastCalendarOffset, quickDayCount, type Day, Heatmap, QuickDays, Slots } from './calendar';
 import { ContactBubble } from './contacts';
 import { monday, osloDate, shift } from './dates';
 import { json, message } from './http';
@@ -16,7 +16,7 @@ import './seasons.css';
 const compactQuery = '(max-width: 800px)';
 const customProjectsEnabled = document.querySelector<HTMLMetaElement>('meta[name="custom-projects"]')?.content === 'true';
 type Clock = { now: string; environment: string };
-function useAvailability(start: string, revision: number, enabled: boolean) {
+function useAvailability(start: string, revision: number, enabled: boolean, count = calendarPageDays) {
   const [data, setData] = useState<{ start: string; days: Day[] }>();
   const [problem, setProblem] = useState<unknown>();
   const [busy, setBusy] = useState(true);
@@ -26,12 +26,12 @@ function useAvailability(start: string, revision: number, enabled: boolean) {
     const controller = new AbortController();
     setBusy(true);
     setProblem(undefined);
-    void json<{ days: Day[] }>('/api/v1/availability?' + new URLSearchParams({ from: start, to: shift(start, calendarPageDays - 1) }), { signal: controller.signal })
+    void json<{ days: Day[] }>('/api/v1/availability?' + new URLSearchParams({ from: start, to: shift(start, count - 1) }), { signal: controller.signal })
       .then((result) => { if (!controller.signal.aborted) setData({ start, days: result.days }); })
       .catch((error) => { if (!controller.signal.aborted) setProblem(error); })
       .finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => controller.abort();
-  }, [start, revision, enabled]);
+  }, [start, revision, enabled, count]);
 
   return { days: data?.start === start ? data.days : [], problem, busy };
 }
@@ -54,11 +54,15 @@ function App() {
   const base = monday(today);
   const last = shift(today, 364);
   const start = shift(base, offset * 7);
-  const nearest = useAvailability(base, revision, clockReady);
+  // The compact list covers 45 days from today, starting at this week's Monday.
+  // Fetch the full range on demand, including when stepping past the compact list.
+  const quickRange = quickDayCount + 6;
+  const fullRange = offset === 0 && (expanded || (selection && selection.date >= shift(base, quickRange)));
+  const nearest = useAvailability(base, revision, clockReady, fullRange ? calendarPageDays : quickRange);
   const other = useAvailability(start, revision, clockReady && offset !== 0);
   const { days, problem, busy } = offset === 0 ? nearest : other;
   const defaultDay = compact ? undefined : days.find(({ status }) => status === 'free' || status === 'partial');
-  const selectedDate = selection?.date ?? defaultDay?.date;
+  const selectedDate = selection && selection.date >= today ? selection.date : defaultDay?.date;
   const day = days.find(({ date }) => date === selectedDate);
   const winter = preview && winterOverride !== 'auto' ? winterOverride === 'winter' : isWinter(today);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
@@ -110,7 +114,7 @@ function App() {
     setTime('');
   }
   function openBooking() {
-    if (day && time) { setSheet(false); setBooking({ date: day.date, time }); }
+    if (day?.slots.some((slot) => slot.available && slot.time === time)) { setSheet(false); setBooking({ date: day.date, time }); }
   }
   const slots = { day, date: selectedDate, today, last, busy, selectedTime: time, onShiftDate: shiftDate, onSelect: setTime, onBook: openBooking };
   return <>

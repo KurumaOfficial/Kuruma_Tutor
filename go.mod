@@ -4,6 +4,8 @@ go 1.26.11
 
 require (
 	cloud.google.com/go/auth v0.24.5
+	github.com/chromedp/cdproto v0.161.4
+	github.com/chromedp/chromedp v0.24.8
 	github.com/gofiber/fiber/v3 v3.7.0
 	golang.org/x/crypto v0.59.0
 	golang.org/x/term v0.48.0
@@ -13,6 +15,7 @@ require (
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
+	github.com/go-json-experiment/json v0.0.0-20260213210345-44df1a37e875 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/gofiber/schema v1.9.3 // indirect

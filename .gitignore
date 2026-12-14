@@ -5,7 +5,11 @@
 /test-results/
 /playwright-report/
 .env
-.env.local
+.env.*
+!.env.example
+/graphify-out/
+/release/
+*.key
 *.exe
 *.log
 google-service-account.json

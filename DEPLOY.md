@@ -2,11 +2,50 @@
 
 Приложение отдаёт интерфейс и API одним бинарником. По умолчанию Go слушает только `127.0.0.1:8080`. Caddy завершает TLS на `ivankhm.com` и передаёт запросы приложению. Подготовьте сервер с рабочими DNS-записями и входящими портами 80 и 443. В архиве выпуска есть бинарники для `x86_64` и `aarch64`.
 
+## Обновление с 1.0 до 1.1
+
+Скачайте архив и `SHA256SUMS` из одного выпуска в отдельный каталог. Версия 1.1 использует ту же схему Google Sheets v3. Сохраните действующий `/etc/kuruma/kuruma.env` с ID таблицы и секретами. У шаблона `.env.example` ID таблицы теперь пустой. Для обновления существующей службы после резервной копии выполните команды из каталога загрузки.
+
+```sh
+sha256sum -c SHA256SUMS
+tar -xzf kuruma-tutor-v1.1.0-linux.tar.gz
+arch=$(dpkg --print-architecture)
+sudo install -m 0755 "bin/$arch/kuruma" /opt/kuruma/kuruma.new
+sudo cp -p /opt/kuruma/kuruma /opt/kuruma/kuruma.previous
+sudo mv /opt/kuruma/kuruma.new /opt/kuruma/kuruma
+sudo systemctl restart kuruma
+curl --retry 12 --retry-connrefused --retry-delay 3 -fsS http://127.0.0.1:8080/api/v1/ready
+```
+
+<a id="quiz"></a>
+## ИИ-тесты для преподавателя
+
+Вкладка `/admin#tests` доступна после входа. Без ключа кнопка запуска отключена. В режиме `benchmark` запросы к модели отключены независимо от окружения. Для рабочего сервера установите Chromium с поддержкой песочницы и шрифтами с кириллицей. При первой настройке создайте файл с правами 0600 под root и введите в редакторе одну строку с новым ключом DeepSeek. При замене существующего ключа достаточно `sudoedit` и перезапуска службы.
+
+```sh
+sudo apt-get install chromium chromium-sandbox fonts-liberation
+sudo install -d -m 0700 /etc/kuruma
+sudo touch /etc/kuruma/deepseek.key
+sudo chmod 0600 /etc/kuruma/deepseek.key
+sudoedit /etc/kuruma/deepseek.key
+sudo install -d -m 0755 /etc/systemd/system/kuruma.service.d
+sudo install -m 0644 deploy/kuruma-quiz.conf /etc/systemd/system/kuruma.service.d/quiz.conf
+sudo systemctl daemon-reload
+sudo systemctl restart kuruma
+curl --retry 12 --retry-connrefused --retry-delay 3 -fsS http://127.0.0.1:8080/api/v1/ready
+```
+
+`LoadCredential` передаёт файл службе. Оставьте `DEEPSEEK_API_KEY` пустым, а `DEEPSEEK_API_KEY_FILE` и `QUIZ_CHROME_PATH` в `kuruma.env` закомментированными, чтобы использовались значения из `quiz.conf`. При прямом запуске приложения разрешён один источник ключа — `DEEPSEEK_API_KEY_FILE` или `DEEPSEEK_API_KEY`. Одновременное указание двух источников или ошибка чтения файла остановит запуск. Для отключения удалите только установленный `quiz.conf`, выполните `sudo systemctl daemon-reload` и перезапустите службу.
+
+Для запуска Chromium нужны доступные непривилегированные пользовательские пространства имён и место во временном каталоге. Проверьте работу из-под пользователя службы командой `sudo -u kuruma chromium --headless --dump-dom about:blank` с доступным для записи временным профилем. Для контейнера добавьте `--build-arg WITH_QUIZ=1` при сборке, подключите файл ключа только для чтения с доступом для UID 11001, задайте путь через `DEEPSEEK_API_KEY_FILE` и используйте окружение с поддержкой песочницы Chromium. Передавать ключ при сборке образа не требуется.
+
+Проверьте работу на своей тренировочной ссылке. Серверу нужны HTTPS-соединения с `naurok.com.ua` и `api.deepseek.com`. Модель видит содержимое экрана, включая возможные персональные данные. При остановке остаются уже отправленные на платформу ответы. Кадры доступны только сессии, запустившей тест. При ошибках доступа проверьте ключ, баланс и квоты DeepSeek. При запросе ручной проверки запуск может прерваться.
+
 ## 1. Приватный Google Sheets
 
 1. В Google Cloud откройте выделенный проект и включите [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com).
 2. Для проекта KURUMA Tutor уже настроена федерация X.509 с отдельным центром сертификации. В Google Cloud сопоставляется `CN=kuruma-sheets`, а условие требует URI SAN `spiffe://ivankhm.com/kuruma/sheets`. Сервисный аккаунт получает краткоживущие токены через Workload Identity Federation. Для другой таблицы или проекта можно настроить собственный ADC. [Документация Google Cloud по X.509](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-x509-certificates).
-3. В [таблице Ivankhm](https://docs.google.com/spreadsheets/d/1Gf7CA-UKz7vD5GX1VLsglGjJeZj2xpSuPSgnvoIgv7w/edit) добавьте email service account как редактора именно этого файла. Доступ по ссылке оставьте ограниченным.
+3. В приватной таблице добавьте email service account как редактора именно этого файла. Доступ по ссылке оставьте ограниченным. Скопируйте идентификатор между `/d/` и `/edit` в `GOOGLE_SPREADSHEET_ID`.
 4. Для Debian сгенерируйте отдельный клиентский ключ на сервере, выпустите сертификат с указанными CN и URI SAN через настроенный CA и проверьте срок его действия. Установите файлы по инструкции ниже. Для стандартного ADC в другом окружении положите свою конфигурацию в `/etc/kuruma/google-sheets.json` с владельцем root и правами 0600.
 
 В тесте с реальным API укажите **другую, отдельную приватную таблицу**. Тест создаёт схему и сохраняет одну тестовую блокировку для проверки восстановления после перезапуска.

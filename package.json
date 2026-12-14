@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node web/build.mjs",
+    "preview:quiz": "node --env-file-if-exists=.env.local scripts/preview-quiz.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint web",
     "test:browser": "playwright test"

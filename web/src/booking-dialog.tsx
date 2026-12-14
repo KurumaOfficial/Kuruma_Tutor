@@ -70,16 +70,20 @@ export function BookingDialog({ slot, onClose, onRefresh, attempt, restoreId }: 
   const [result, setResult] = useState<Confirmation>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<unknown>();
-  const [validation, setValidation] = useState<'phoneError' | 'nameError'>();
+  const [validation, setValidation] = useState<'phoneError' | 'nameError' | 'noteError'>();
   const [conflict, setConflict] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const name = useRef<HTMLInputElement>(null);
   const phone = useRef<HTMLInputElement>(null);
+  const note = useRef<HTMLTextAreaElement>(null);
   const previous = attempt.current?.data;
   const draft = previous?.date === slot.date && previous.time === slot.time ? previous : undefined;
   const [form, setForm] = useState(() => ({ name: draft?.name ?? '', phone: draft?.phone ?? '', email: draft?.email ?? '', note: draft?.note ?? '', mode: draft?.mode ?? 'online' as Mode }));
   const displayDate = labelDate(slot.date, 'long', lang) + ' · ' + slot.time + ' · Europe/Oslo';
-  const update = (key: keyof typeof form, value: string) => setForm((input) => ({ ...input, [key]: value }));
+  function update(key: keyof typeof form, value: string) {
+    setValidation(undefined);
+    setForm((input) => ({ ...input, [key]: value }));
+  }
 
   useEffect(() => { if (result) title.current?.focus(); else name.current?.focus({ preventScroll: true }); }, [result]);
 
@@ -92,8 +96,10 @@ export function BookingDialog({ slot, onClose, onRefresh, attempt, restoreId }: 
     };
     setValidation(undefined);
     setProblem(undefined);
-    if (Array.from(data.name).length < 2) { setValidation('nameError'); name.current?.focus(); return; }
+    const nameLength = Array.from(data.name).length;
+    if (nameLength < 2 || nameLength > 80) { setValidation('nameError'); name.current?.focus(); return; }
     if (!/^\+[1-9][0-9]{6,14}$/u.test(data.phone)) { setValidation('phoneError'); phone.current?.focus(); return; }
+    if (Array.from(data.note).length > 600) { setValidation('noteError'); note.current?.focus(); return; }
     if (JSON.stringify(attempt.current?.data) !== JSON.stringify(data)) attempt.current = { data, key: crypto.randomUUID() };
     setBusy(true);
     try {
@@ -134,10 +140,14 @@ export function BookingDialog({ slot, onClose, onRefresh, attempt, restoreId }: 
         <form onSubmit={submit}>
           <div className="field"><label htmlFor="student-name">{t('name')}</label>
             <input ref={name} className="field-input" id="student-name" autoComplete="name" maxLength={160} required disabled={busy}
-              value={form.name} onChange={(event) => update('name', event.target.value)} placeholder={t('namePlaceholder')}/></div>
+              aria-invalid={validation === 'nameError'} aria-describedby={validation === 'nameError' ? 'name-error' : undefined}
+              value={form.name} onChange={(event) => update('name', event.target.value)} placeholder={t('namePlaceholder')}/>
+            {validation === 'nameError' && <div id="name-error"><Feedback error>{t(validation)}</Feedback></div>}</div>
           <div className="field"><label htmlFor="student-phone">{t('phone')}</label>
             <input ref={phone} className="field-input" id="student-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={32} required disabled={busy}
-              value={form.phone} onChange={(event) => update('phone', event.target.value)} placeholder="+47"/></div>
+              aria-invalid={validation === 'phoneError'} aria-describedby={validation === 'phoneError' ? 'phone-error' : undefined}
+              value={form.phone} onChange={(event) => update('phone', event.target.value)} placeholder="+47"/>
+            {validation === 'phoneError' && <div id="phone-error"><Feedback error>{t(validation)}</Feedback></div>}</div>
           <div className="field"><label htmlFor="student-email">{t('email')}</label>
             <input className="field-input" id="student-email" type="email" autoComplete="email" maxLength={180}
               aria-describedby="student-email-hint" value={form.email} onChange={(event) => update('email', event.target.value)} disabled={busy}/>
@@ -164,11 +174,13 @@ export function BookingDialog({ slot, onClose, onRefresh, attempt, restoreId }: 
             <p className="map-caption">{t('mapCaption')}</p>
           </div>}
           <div className="field"><label htmlFor="student-note">{t('note')}</label>
-            <textarea className="field-input" id="student-note" maxLength={1200} disabled={busy}
-              value={form.note} onChange={(event) => update('note', event.target.value)} placeholder={t('notePlaceholder')}/></div>
+            <textarea ref={note} className="field-input" id="student-note" maxLength={1200} disabled={busy}
+              aria-invalid={validation === 'noteError'} aria-describedby={validation === 'noteError' ? 'note-limit note-error' : 'note-limit'}
+              value={form.note} onChange={(event) => update('note', event.target.value)} placeholder={t('notePlaceholder')}/>
+            <span id="note-limit" className="field-hint">{Array.from(form.note.trim()).length} / 600</span>
+            {validation === 'noteError' && <div id="note-error"><Feedback error>{t(validation)}</Feedback></div>}</div>
           <div className="ticket"><span>{displayDate}</span><strong>{t('durationValue')}</strong></div>
           <div className="price-summary"><span>{t('priceLabel')}</span><strong>{lessonPrice}</strong></div>
-          {validation && <Feedback error>{t(validation)}</Feedback>}
           {problem !== undefined && <Feedback error>{message(problem, lang)}</Feedback>}
           {conflict ? <button type="button" className="btn full" onClick={onClose}>{t('back')}</button>
             : <button className="btn accent full" type="submit" disabled={busy}>{t(busy ? 'confirming' : 'confirm')}</button>}

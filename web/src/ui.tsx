@@ -17,17 +17,18 @@ export function useLocale() {
 export function Brand({ winter = false, showSubtitle = false }: { winter?: boolean; showSubtitle?: boolean }) {
   const { t } = useLocale();
   const logo = useSyncExternalStore(subscribeTheme, getBrandLogo);
-  return <a href="/" className="brand" aria-label="KURUMA Tutor">
-    <img className="brand-logo" src={logo} width="435" height="112" alt=""/>
+  return <a href="/" className="brand">
+    <img className="brand-logo" src={logo} width="435" height="112" alt="KURUMA Tutor"/>
     {showSubtitle && <span className="brand-sub">{t('brand')}</span>}
     {winter && <span className="brand-winter-hat" aria-hidden="true"><span/></span>}
   </a>;
 }
 export function LanguagePicker() {
   const { lang, change, t } = useLocale();
-  return <HeaderMenu kind="language" label={t('language')} selected={lang} onChange={change}
+  const short = languages.find(({ code }) => code === lang)!.short;
+  return <HeaderMenu kind="language" label={`${t('language')} · ${short}`} selected={lang} onChange={change}
     choices={languages.map(({code, name}) => ({ value:code, label:name, lang:code }))}>
-    <span className="language-trigger-text" aria-hidden="true">{languages.find(({code}) => code === lang)?.short}</span>
+    <span className="language-trigger-text" aria-hidden="true">{short}</span>
   </HeaderMenu>;
 }
 

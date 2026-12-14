@@ -33,7 +33,7 @@ form.addEventListener('submit', async (event) => {
   submit.textContent = loginText(lang, 'checking');
   try {
     await json('/api/v1/admin/login', { method: 'POST', body: { password: password.value } });
-    location.replace('/admin');
+    location.reload();
   } catch (error) {
     status.textContent = error instanceof APIError && error.status === 401
       ? loginText(lang, 'passwordWrong') : message(error, lang);

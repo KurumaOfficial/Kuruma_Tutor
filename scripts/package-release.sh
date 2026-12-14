@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Run after npm ci and npm run build, from the repository root.
+set -euo pipefail
+version="${1:?provide a tag such as v1.1.0}"
+[[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+for section in public login admin; do
+  test -s "internal/site/bundle/$section/index.html"
+done
+mkdir -p release
+stage=$(mktemp -d release/stage.XXXXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
+archive="kuruma-tutor-$version-linux.tar.gz"
+mkdir -p "$stage/deploy"
+cp .env.example README.md DEPLOY.md QUALITY.md "$stage/"
+cp deploy/Caddyfile deploy/kuruma.service deploy/kuruma-quiz.conf deploy/kuruma-sheets-x509.conf \
+  deploy/certificate-config.example.json deploy/google-sheets-x509.example.json "$stage/deploy/"
+for arch in amd64 arm64; do
+  mkdir -p "$stage/bin/$arch"
+  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags='-s -w' -o "$stage/bin/$arch/kuruma" ./cmd/kuruma
+done
+tar --owner=0 --group=0 --numeric-owner --sort=name --mode='u+rwX,go+rX,go-w' \
+  --mtime="@$(git log -1 --format=%ct)" -czf "release/$archive" -C "$stage" bin deploy .env.example README.md DEPLOY.md QUALITY.md
+cd release
+sha256sum "$archive" > SHA256SUMS
+sha256sum -c SHA256SUMS
