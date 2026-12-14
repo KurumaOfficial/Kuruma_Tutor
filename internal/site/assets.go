@@ -24,9 +24,9 @@ type fileAsset struct {
 	mime, tag, zippedTag string
 }
 type assets struct {
-	home, signIn, console   fileAsset
-	logo, darkLogo, favicon fileAsset
-	public, login, admin    map[string]fileAsset
+	home, signIn, console, tests fileAsset
+	logo, darkLogo, favicon      fileAsset
+	public, login, admin, quiz   map[string]fileAsset
 }
 
 func digest(p []byte) string {
@@ -53,7 +53,7 @@ func newAsset(name string, p []byte) fileAsset {
 	return f
 }
 func CheckBundle() error {
-	for _, dir := range []string{"public", "login", "admin"} {
+	for _, dir := range []string{"public", "login", "admin", "quiz"} {
 		if _, err := fs.Stat(bundle, "bundle/"+dir+"/index.html"); err != nil {
 			return fmt.Errorf("frontend bundle missing; run npm ci and npm run build before go build")
 		}
@@ -78,6 +78,7 @@ func loadAssets(contactEmail string, customProjectsEnabled bool) (*assets, error
 		assets *map[string]fileAsset
 	}{
 		{"public", &result.home, &result.public}, {"login", &result.signIn, &result.login}, {"admin", &result.console, &result.admin},
+		{"quiz", &result.tests, &result.quiz},
 	} {
 		prefix := "bundle/" + site.dir
 		data, err := bundle.ReadFile(prefix + "/index.html")
@@ -171,6 +172,27 @@ func (s *server) adminPage(c fiber.Ctx) error {
 		return s.web.console.send(c, "no-store")
 	}
 	return s.web.signIn.send(c, "no-store")
+}
+func (s *server) quizPage(c fiber.Ctx) error {
+	c.Set("X-Robots-Tag", "noindex, nofollow, noarchive")
+	if !s.cfg.QuizDirectEnabled {
+		if _, ok := s.sessions.find(c); !ok {
+			return s.web.signIn.send(c, "no-store")
+		}
+	}
+	return s.web.tests.send(c, "no-store")
+}
+func (s *server) quizAsset(c fiber.Ctx) error {
+	if !s.cfg.QuizDirectEnabled {
+		if _, ok := s.sessions.find(c); !ok {
+			return fiber.ErrNotFound
+		}
+	}
+	f, ok := s.web.quiz[c.Params("name")]
+	if !ok {
+		return fiber.ErrNotFound
+	}
+	return f.send(c, "no-store")
 }
 func (s *server) brandLogo(c fiber.Ctx) error {
 	return s.web.logo.send(c, "public, max-age=86400")

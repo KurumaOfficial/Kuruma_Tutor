@@ -1,46 +1,58 @@
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
 
-async function login(page: Page) {
+const base = '**/api/v1/quiz/run';
+const example = 'https://naurok.com.ua/test/join?gamecode=1234567';
+
+async function openQuiz(page: Page) {
+  const response = await page.goto('/tests?lang=ru');
+  expect(response?.status()).toBe(200);
+  expect(response?.headers()['x-robots-tag']).toContain('noindex');
+  expect(response?.headers()['cache-control']).toBe('no-store');
+  await expect(page.getByRole('heading', { name: 'Тесты «На Урок»' })).toBeVisible();
+  await expect(page).toHaveURL(/\/tests$/);
+  await expect(page.locator('input')).toHaveCount(2);
+}
+
+async function enableFixture(page: Page) {
+  await page.route('**/api/v1/quiz/session', async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.fulfill({ response, json: { ...await response.json(), demo: false, quizEnabled: true } });
+  });
+}
+
+test('direct route needs no password, is absent from navigation and supports all languages', async ({ page }) => {
+  const adminRequests: string[] = [];
+  page.on('request', (req) => { if (new URL(req.url()).pathname.includes('/admin')) adminRequests.push(req.url()); });
+  await openQuiz(page);
+  await expect(page.getByRole('button', { name: 'Пройти тест с ИИ' })).toBeDisabled();
+  await expect(page.getByRole('status')).toContainText('В деморежиме');
+  await page.setViewportSize({ width: 320, height: 820 });
+  for (const [lang, label] of [['English', 'На Урок quizzes'], ['Norsk bokmål', 'Tester på На Урок'], ['Українська', 'Тести «На Урок»']] as const) {
+    await page.locator('.language-trigger').click();
+    await page.getByRole('menuitemradio', { name: lang }).click();
+    await expect(page.getByRole('heading', { name: label })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  }
+  expect(adminRequests).toEqual([]);
+  await page.goto('/');
+  await expect(page.locator('.quick-day').first()).toBeVisible();
+  await expect(page.locator('a[href*="tests"]')).toHaveCount(0);
   await page.goto('/admin?lang=ru#tests');
   await page.locator('#password').fill(process.env.KT_TEST_PASSWORD ?? 'isolated-e2e-password');
   await page.getByRole('button', { name: 'Войти' }).click();
-  await expect(page.getByRole('heading', { name: 'Тесты «На Урок»' })).toBeVisible();
-  await expect(page).toHaveURL(/\/admin#tests$/);
-}
-
-test('private quiz tab respects demo mode and keeps unsaved schedule edits', async ({ page }) => {
-  await login(page);
-  await expect(page.getByRole('button', { name: 'Пройти тест с ИИ' })).toBeDisabled();
-  await expect(page.getByRole('status')).toContainText('В деморежиме');
-  await page.getByRole('navigation').getByRole('link', { name: 'Занятия', exact: true }).click();
-  const hours = page.locator('#weekly-1');
-  await hours.fill('18:45');
-  await page.getByRole('link', { name: 'ИИ-тесты' }).click();
-  await page.locator('#quiz-name').fill('Тест Ученик');
-  await page.goBack();
-  await expect(hours).toHaveValue('18:45');
-  await page.goForward();
-  await expect(page.locator('#quiz-name')).toHaveValue('Тест Ученик');
-  await page.setViewportSize({ width: 320, height: 820 });
-  for (const [lang, label] of [['English', 'AI quizzes'], ['Norsk bokmål', 'KI-tester'], ['Українська', 'ШІ-тести']] as const) {
-    await page.locator('.language-trigger').click();
-    await page.getByRole('menuitemradio', { name: lang }).click();
-    await expect(page.getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  }
+  await expect(page.locator('#weekly-1')).toBeVisible();
+  await expect(page.locator('a[href*="tests"], #quiz-link')).toHaveCount(0);
 });
 
 test('quiz validates, starts once, recovers, stops and clears without provider requests from the page', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (req) => { if (/deepseek\.com|naurok\.com\.ua/.test(req.url())) requests.push(req.url()); });
-  await page.route('**/api/v1/admin/session', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...await response.json(), demo: false, quizEnabled: true } });
-  });
+  await enableFixture(page);
   let state = 'idle';
   const inputs: unknown[] = [];
-  await page.route('**/api/v1/admin/quiz', async (route) => {
+  await page.route(base, async (route) => {
     if (route.request().method() === 'POST') {
       expect(route.request().headers()['x-csrf-token']).toBeTruthy();
       inputs.push(route.request().postDataJSON());
@@ -48,17 +60,17 @@ test('quiz validates, starts once, recovers, stops and clears without provider r
     }
     await route.fulfill({ json: state === 'idle' ? { state } : { state, id: 'sample', action: 'reading', step: 2, note: '' } });
   });
-  await page.route('**/api/v1/admin/quiz/sample/frame?*', async (route) => {
+  await page.route(base + '/sample/frame?*', async (route) => {
     await route.fulfill({ path: 'web/src/media/tutoring-online.webp', contentType: 'image/webp' });
   });
-  await page.route('**/api/v1/admin/quiz/sample', async (route) => {
+  await page.route(base + '/sample', async (route) => {
     expect(route.request().method()).toBe('DELETE');
     expect(route.request().headers()['x-csrf-token']).toBeTruthy();
     state = state === 'running' ? 'stopped' : 'idle';
     await route.fulfill({ status: 204 });
   });
   await page.emulateMedia({ colorScheme: 'light' });
-  await login(page);
+  await openQuiz(page);
   const start = page.getByRole('button', { name: 'Пройти тест с ИИ' });
   const link = page.locator('#quiz-link');
   const name = page.locator('#quiz-name');
@@ -66,9 +78,8 @@ test('quiz validates, starts once, recovers, stops and clears without provider r
   await start.click();
   await expect(link).toBeFocused();
   await expect(page.getByRole('alert')).toContainText('полную ссылку');
-  const url = 'https://naurok.com.ua/test/join?gamecode=1234567';
-  await link.fill(url);
-  await name.fill('Тест');
+  await link.fill(example);
+  await name.fill('1');
   await start.click();
   await expect(name).toBeFocused();
   expect(inputs).toEqual([]);
@@ -92,29 +103,106 @@ test('quiz validates, starts once, recovers, stops and clears without provider r
   await stop.click();
   await expect(page.getByText('Выполнение остановлено')).toBeVisible();
   await page.getByRole('button', { name: 'Очистить' }).click();
-  await expect(page.getByText('Ожидает запуска')).toBeVisible();
-  expect(inputs).toEqual([{ url, name: 'Тест Ученик', lang: 'ru' }]);
+  await expect(start).toBeEnabled();
+  await expect(name).toHaveValue('');
+  expect(inputs).toEqual([{ url:example, name: 'Тест Ученик', lang: 'ru' }]);
   expect(requests).toEqual([]);
 });
 
 test('quiz shows a provider error and recovers after a lost start response', async ({ page }) => {
   let started = false;
-  await page.route('**/api/v1/admin/session', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...await response.json(), demo: false, quizEnabled: true } });
-  });
-  await page.route('**/api/v1/admin/quiz', async (route) => {
+  await enableFixture(page);
+  await page.route(base, async (route) => {
     if (route.request().method() === 'POST') {
       started = true;
       return route.abort('failed');
     }
     return route.fulfill({ json: started ? { state: 'access', id: 'demo', step: 0 } : { state: 'idle' } });
   });
-  await login(page);
-  await page.locator('#quiz-link').fill('https://naurok.com.ua/test/join?gamecode=1234567');
+  await openQuiz(page);
+  await page.locator('#quiz-link').fill(example);
   await page.locator('#quiz-name').fill('Лис Олена');
   await page.getByRole('button', { name: 'Пройти тест с ИИ' }).click();
   await expect(page.getByText('Проверьте ключ, баланс и лимиты DeepSeek.')).toBeVisible();
-  await page.getByRole('button', { name: 'Выйти' }).click();
-  await expect(page.getByRole('heading', { name: 'Вход владельца' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Пройти тест с ИИ' })).toHaveCount(0);
+});
+
+test('finished quiz replaces the last preview with the grade, metrics and downloadable final image', async ({ page, browser }) => {
+  await enableFixture(page);
+  const fixture = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await fixture.setContent(`<style>body{background:#f1f4f7;color:#263747;font:26px system-ui;text-align:center}article{background:white;margin:120px auto;padding:52px;border-radius:25px;width:670px}h1{font-size:46px}small{color:#526274}strong{color:#147354;font-size:70px}div{display:flex;justify-content:space-around;border-top:1px solid #dbe5e9;margin-top:44px;padding-top:34px}</style>
+    <article><small>МАКЕТ · DEMO</small><h1>Тест завершено</h1><strong>10 / 12</strong><p>80% · 8 / 10</p><div><span>Правильних<br>8</span><span>Неправильних<br>2</span><span>Пропущено<br>0</span></div></article>`);
+  const final = await fixture.screenshot({ type: 'jpeg' });
+  await fixture.close();
+  let state = 'idle';
+  let starts = 0;
+  const score = { grade:10, maxGrade:12, correct:8, incorrect:2, skipped:0, total:10, points:8, maxPoints:10, percent:80 };
+  await page.route(base, async (route) => {
+    if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toEqual({ name:'Олена', url:example, lang:'ru' });
+      state = 'running'; starts++;
+    }
+    return route.fulfill({ json: state === 'idle' ? { state } : { state, id:'sample', step:12, action:state === 'done' ? 'done' : 'reading', elapsedSeconds:72, result:state === 'done' ? score : undefined } });
+  });
+  await page.route(base + '/sample/frame?*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (!params.has('final')) return route.fulfill({ path:'web/src/media/tutoring-online.webp', contentType:'image/webp' });
+    return route.fulfill({ body:final, contentType:'image/jpeg', headers:params.has('download') ? { 'Content-Disposition':'attachment; filename="kuruma-result.jpg"' } : {} });
+  });
+  await page.route(base + '/sample', (route) => { state = 'idle'; return route.fulfill({ status:204 }); });
+  await openQuiz(page);
+  await page.getByLabel('Ссылка на тест').fill(example);
+  await page.getByLabel('Имя участника').fill('Олена');
+  await page.getByRole('button', { name:'Пройти тест с ИИ' }).click();
+  await expect(page.getByRole('img', { name:'Экран теста' })).toBeVisible();
+  state = 'done';
+  const screenshot = page.getByRole('img', { name:'Итоговый экран' });
+  await expect(screenshot).toHaveAttribute('src', /final=1/);
+  await expect.poll(() => screenshot.evaluate((img:HTMLImageElement) => img.naturalWidth)).toBe(1280);
+  const stats = page.getByRole('region', { name:'Статистика' });
+  await expect(stats.locator('dd')).toHaveText(['10 / 12', '8 / 10', '80%', '10', '8', '2', '0', '1:12']);
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', {name:'Скачать снимок'}).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('kuruma-result.jpg');
+  const stream = await file.createReadStream();
+  const parts: Buffer[] = [];
+  for await (const part of stream) parts.push(part);
+  expect(Buffer.concat(parts).equals(final)).toBe(true);
+  await page.reload();
+  await expect(stats).toContainText('10 / 12');
+  expect(starts).toBe(1);
+  for (const width of [1280,390,320]) {
+    await page.setViewportSize({width,height:850});
+    await page.emulateMedia({colorScheme:width === 1280 ? 'light' : 'dark'});
+    await expect(screenshot).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    if (process.env.KT_SCREENSHOTS_DIR) await page.screenshot({path:join(process.env.KT_SCREENSHOTS_DIR, `result-${width}.png`),fullPage:true});
+  }
+  await page.getByRole('button', {name:'Новый тест'}).click();
+  await expect(page.getByLabel('Имя участника')).toHaveValue('');
+  await expect(stats).toHaveCount(0);
+});
+
+test('a hidden grade keeps the final screenshot and only the measured duration', async ({page}) => {
+  await enableFixture(page);
+  await page.route(base, (route) => route.fulfill({json:{state:'done',id:'hidden',step:18,elapsedSeconds:80}}));
+  await page.route(base+'/hidden/frame?*',(route)=>route.fulfill({path:'web/src/media/tutoring-online.webp',contentType:'image/webp'}));
+  await page.goto('/tests/?lang=ru');
+  await expect(page.getByRole('img',{name:'Итоговый экран'})).toBeVisible();
+  await expect(page.locator('.quiz-stats dd')).toHaveText(['1:20']);
+  await expect(page.getByText(/Оценку прочитать не удалось/)).toBeVisible();
+});
+
+test('unavailable session cookies show a retry message without a reload loop', async ({ page }) => {
+  let sessions = 0;
+  await page.route('**/api/v1/quiz/session', (route) => {
+    sessions++;
+    return route.fulfill({json:{quizEnabled:true,demo:false,csrfToken:'test-only'}});
+  });
+  await page.route(base, (route) => route.fulfill({status:401,json:{error:{code:'unauthorized'}}}));
+  await openQuiz(page);
+  await expect(page.getByRole('alert')).toContainText('cookie');
+  await expect(page.getByRole('button', { name:'Пройти тест с ИИ' })).toBeDisabled();
+  expect(sessions).toBe(1);
 });

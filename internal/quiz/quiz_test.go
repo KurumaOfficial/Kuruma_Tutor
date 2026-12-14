@@ -60,7 +60,11 @@ func TestQuizInputs(t *testing.T) {
 			t.Fatal(link)
 		}
 	}
-	for _, name := range []string{"", "One", "A 23", "First " + strings.Repeat("я", 75)} {
+	short := Input{exampleLink, "Олена", "uk"}
+	if !short.Normalize() {
+		t.Fatal("single participant name rejected")
+	}
+	for _, name := range []string{"", "A", "A 23", "First " + strings.Repeat("я", 75)} {
 		bad := in
 		bad.Name = name
 		if bad.Normalize() {
@@ -130,7 +134,7 @@ func TestChromiumQuiz(t *testing.T) {
 	defer cleanup()
 	const html = `<!doctype html><meta charset=utf-8><style>body{background:#f00}input,button{display:block;width:300px;height:80px}</style>
 	<input id="p"><button onclick="if (p.value==='Лис Олена') {document.body.style.background='#00f'; this.hidden=true;document.querySelector('input').remove();this.remove()}">Join</button>
-	<button onclick="document.body.style.background='#0f0'">2 + 2 = 4</button>`
+	<button onclick="document.body.style.background='#0f0';document.body.style.height='1450px'">2 + 2 = 4</button>`
 	if err := tab.navigate(exampleLink, func(req *fetch.EventRequestPaused) {
 		_, _ = chromedp.Call(tab.ctx, fetch.FulfillRequest, fetch.FulfillRequestParams{RequestID: req.RequestID, ResponseCode: 200, ResponseHeaders: []*fetch.HeaderEntry{{Name: "Content-Type", Value: "text/html; charset=utf-8"}}, Body: []byte(html)})
 	}); err != nil {
@@ -165,8 +169,12 @@ func TestChromiumQuiz(t *testing.T) {
 		return Step{}, errModel
 	}
 	var last Progress
-	state := play(ctx, tab, Input{exampleLink, "Лис Олена", "uk"}, choose, func(p Progress) { last = p }, 120*time.Millisecond)
+	state := play(ctx, tab, Input{exampleLink, "Лис Олена", "uk"}, choose, nil, func(p Progress) { last = p }, 120*time.Millisecond)
 	if state != "done" || last.Note != "1 / 1" || last.Step != 4 {
 		t.Fatalf("final status %s at step %d", state, last.Step)
+	}
+	imageSize, err := jpeg.DecodeConfig(bytes.NewReader(last.Frame))
+	if err != nil || imageSize.Width != width || imageSize.Height < 1450 {
+		t.Fatalf("summary below fold missing: %+v %v", imageSize, err)
 	}
 }

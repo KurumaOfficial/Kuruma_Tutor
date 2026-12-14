@@ -24,14 +24,16 @@ type session struct {
 	expires time.Time
 }
 type sessions struct {
-	secret  string
-	secure  bool
-	mu      sync.Mutex
-	entries map[[32]byte]session
+	secret     string
+	secure     bool
+	name, path string
+	ttl        time.Duration
+	mu         sync.Mutex
+	entries    map[[32]byte]session
 }
 
-func newSessions(cfg Config) *sessions {
-	return &sessions{secret: cfg.SessionSecret, secure: cfg.Environment == "production", entries: make(map[[32]byte]session)}
+func newSessions(cfg Config, name, path string, ttl time.Duration) *sessions {
+	return &sessions{secret: cfg.SessionSecret, secure: cfg.Environment == "production", name: name, path: path, ttl: ttl, entries: make(map[[32]byte]session)}
 }
 func (s *sessions) key(raw string) [32]byte {
 	mac := hmac.New(sha256.New, []byte(s.secret))
@@ -44,7 +46,7 @@ func (s *sessions) issue(c fiber.Ctx) (session, bool) {
 	raw := domain.RandomToken(32)
 	key := s.key(raw)
 	now := time.Now()
-	entry := session{domain.RandomToken(32), now.Add(sessionTTL)}
+	entry := session{domain.RandomToken(32), now.Add(s.ttl)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, value := range s.entries {
@@ -52,16 +54,16 @@ func (s *sessions) issue(c fiber.Ctx) (session, bool) {
 			delete(s.entries, id)
 		}
 	}
-	delete(s.entries, s.key(c.Cookies(cookieName)))
+	delete(s.entries, s.key(c.Cookies(s.name)))
 	if len(s.entries) >= 256 {
 		return session{}, false
 	}
 	s.entries[key] = entry
-	c.Cookie(&fiber.Cookie{Name: cookieName, Value: raw, Path: "/", Expires: entry.expires, MaxAge: int(sessionTTL.Seconds()), HTTPOnly: true, Secure: s.secure, SameSite: "Strict"})
+	c.Cookie(&fiber.Cookie{Name: s.name, Value: raw, Path: s.path, Expires: entry.expires, MaxAge: int(s.ttl.Seconds()), HTTPOnly: true, Secure: s.secure, SameSite: "Strict"})
 	return entry, true
 }
 func (s *sessions) find(c fiber.Ctx) (session, bool) {
-	raw := c.Cookies(cookieName)
+	raw := c.Cookies(s.name)
 	if len(raw) != 64 {
 		return session{}, false
 	}
@@ -76,11 +78,11 @@ func (s *sessions) find(c fiber.Ctx) (session, bool) {
 	return value, ok
 }
 func (s *sessions) remove(c fiber.Ctx) {
-	key := s.key(c.Cookies(cookieName))
+	key := s.key(c.Cookies(s.name))
 	s.mu.Lock()
 	delete(s.entries, key)
 	s.mu.Unlock()
-	c.Cookie(&fiber.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, Expires: time.Unix(1, 0), HTTPOnly: true, Secure: s.secure, SameSite: "Strict"})
+	c.Cookie(&fiber.Cookie{Name: s.name, Value: "", Path: s.path, MaxAge: -1, Expires: time.Unix(1, 0), HTTPOnly: true, Secure: s.secure, SameSite: "Strict"})
 }
 
 type passwordCheck struct{ salt, hash []byte }

@@ -3,7 +3,9 @@ import { dirname, resolve } from 'node:path';
 import { build } from 'vite';
 
 const web = dirname(fileURLToPath(import.meta.url));
-for (const [folder, base] of [['public', '/assets/'], ['login', '/login-assets/'], ['admin', '/admin/assets/']]) {
+for (const [folder, base] of [
+  ['public', '/assets/'], ['login', '/login-assets/'], ['admin', '/admin/assets/'], ['quiz', '/tests/assets/'],
+]) {
   await build({
     root: folder === 'public' ? web : resolve(web, folder),
     base,

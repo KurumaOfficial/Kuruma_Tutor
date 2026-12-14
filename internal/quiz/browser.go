@@ -3,12 +3,14 @@ package quiz
 import (
 	"context"
 	"errors"
+	"math"
 	"net/url"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/chromedp/cdproto/browser"
+	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/cdproto/network"
@@ -119,13 +121,37 @@ func onQuiz(ctx context.Context) bool {
 }
 
 func (t browserTab) capture() ([]byte, error) {
+	return t.screenshot(nil, 88)
+}
+
+// Capture the summary below the fold as well. Bound the bitmap for quizzes
+// with long answer reviews. Layout metrics supply dimensions only.
+func (t browserTab) finalFrame() ([]byte, error) {
+	ctx, cancel := context.WithTimeout(t.ctx, 4*time.Second)
+	defer cancel()
+	metrics, err := chromedp.Call(ctx, page.GetLayoutMetrics, cdp.Empty{})
+	if err == nil && metrics.CSSContentSize != nil && metrics.CSSContentSize.Height > height {
+		clip := &page.Viewport{Width: width, Height: min(math.Ceil(metrics.CSSContentSize.Height), 3*height), Scale: 1}
+		if viewport := metrics.CSSLayoutViewport; viewport != nil {
+			clip.Y = max(0, float64(viewport.PageY)+height-clip.Height)
+		}
+		if frame, err := t.screenshot(clip, 93); err == nil {
+			return frame, nil
+		}
+	}
+	return t.screenshot(nil, 93)
+}
+
+func (t browserTab) screenshot(clip *page.Viewport, quality int64) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(t.ctx, 6*time.Second)
 	defer cancel()
 	if !onQuiz(ctx) {
 		return nil, errPage
 	}
-	quality := int64(88)
-	shot, err := chromedp.Call(ctx, page.CaptureScreenshot, page.CaptureScreenshotParams{Format: page.CaptureScreenshotFormatJpeg, Quality: &quality})
+	full := clip != nil
+	shot, err := chromedp.Call(ctx, page.CaptureScreenshot, page.CaptureScreenshotParams{
+		Format: page.CaptureScreenshotFormatJpeg, Quality: &quality, Clip: clip, CaptureBeyondViewport: &full,
+	})
 	if err != nil || len(shot.Data) == 0 || len(shot.Data) > 3<<20 || !onQuiz(ctx) {
 		return nil, errPage
 	}

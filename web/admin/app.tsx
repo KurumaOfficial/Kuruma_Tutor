@@ -1,19 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CalendarDays, ScanLine, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { labelDate, osloDate } from '../src/dates';
 import { APIError, json, message } from '../src/http';
 import { Feedback, Brand, LanguagePicker, LanguageProvider, Modal, ThemePicker } from '../src/ui';
 import { Blocks, BookingList, Statistics, WeekEditor, useAdminLocale, type Block, type Booking, type Filter, type Summary, type Weekly } from './sections';
 import { adminText, type AdminKey } from './messages';
-import { Quiz } from './quiz';
-import { quizText } from './quiz-copy';
 import '../src/common.css';
 import './admin.css';
 
 const api = '/api/v1/admin';
 window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
-type Session = { csrfToken: string; demo: boolean; now: string; quizEnabled: boolean };
+type Session = { csrfToken: string; demo: boolean; now: string };
 type Action = { method: string; path: string; body?: object; success?: AdminKey };
 type Confirmation = { title: AdminKey; detail: string; button: AdminKey; action: Action };
 const expire = (error: unknown) => { if (error instanceof APIError && error.status === 401) location.reload(); };
@@ -21,8 +19,6 @@ const expire = (error: unknown) => { if (error instanceof APIError && error.stat
 function Admin() {
   const { t, a, lang } = useAdminLocale();
   const [session, setSession] = useState<Session>();
-  const [tests, setTests] = useState(location.hash === '#tests');
-  const [visited, setVisited] = useState(tests);
   const [summary, setSummary] = useState<Summary>();
   const [weekly, setWeekly] = useState<Weekly>();
   const [blocks, setBlocks] = useState<Block[]>([]);
@@ -40,16 +36,7 @@ function Admin() {
   const [sessionRetry, setSessionRetry] = useState(0);
   const busyRef = useRef(false);
 
-  useEffect(() => {
-    function navigate() {
-      const open = location.hash === '#tests';
-      setTests(open);
-      if (open) setVisited(true);
-    }
-    window.addEventListener('hashchange', navigate);
-    return () => window.removeEventListener('hashchange', navigate);
-  }, []);
-  useEffect(() => { document.title = (tests ? quizText(lang, 'title') : adminText(lang, 'room')) + ' · KURUMA Tutor'; }, [lang, tests]);
+  useEffect(() => { document.title = adminText(lang, 'room') + ' · KURUMA Tutor'; }, [lang]);
   useEffect(() => {
     const controller = new AbortController();
     void json<Session>(api + '/session', { signal: controller.signal }).then(setSession).catch((error) => {
@@ -58,30 +45,30 @@ function Admin() {
     return () => controller.abort();
   }, [sessionRetry]);
   useEffect(() => {
-    if (!session || tests) return;
+    if (!session) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible' && !busyRef.current) setRefresh((value) => value + 1);
     }, 30000);
     return () => window.clearInterval(timer);
-  }, [session, tests]);
+  }, [session]);
   useEffect(() => {
-    if (!session || tests) return;
+    if (!session) return;
     const controller = new AbortController();
     const options = { signal: controller.signal };
     void Promise.all([json<Summary>(api + '/summary', options), json<{ blocks: Block[] }>(api + '/blocks', options)])
       .then(([stats, dates]) => { setSummary(stats); setBlocks(dates.blocks); })
       .catch((error) => { if (!controller.signal.aborted) { expire(error); setProblem(error); } });
     return () => controller.abort();
-  }, [session, refresh, tests]);
+  }, [session, refresh]);
   useEffect(() => {
-    if (!session || tests || weekly) return;
+    if (!session) return;
     const controller = new AbortController();
     void json<{ weekly: Weekly }>(api + '/weekly', { signal: controller.signal }).then((result) => setWeekly(result.weekly))
       .catch((error) => { if (!controller.signal.aborted) { expire(error); setProblem(error); } });
     return () => controller.abort();
-  }, [session, scheduleVersion, tests, weekly]);
+  }, [session, scheduleVersion]);
   useEffect(() => {
-    if (!session || tests) return;
+    if (!session) return;
     const controller = new AbortController();
     setLoading(true);
     setBookingProblem(undefined);
@@ -93,7 +80,7 @@ function Admin() {
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, query ? 180 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [session, filter, query, refresh, tests]);
+  }, [session, filter, query, refresh]);
 
   async function act(action: Action) {
     if (!session || busyRef.current) return false;
@@ -123,16 +110,10 @@ function Admin() {
         onClick={() => void act({ method: 'POST', path: '/logout' })}>{a('logout')}</button>}</div>
     </div></header>
     <main className="wrap page">
-      {session && <nav className="console-nav" aria-label={a('room')}>
-        <a href="#lessons" aria-current={!tests ? 'page' : undefined}><CalendarDays size={17} aria-hidden="true"/>{quizText(lang, 'lessons')}</a>
-        <a href="#tests" aria-current={tests ? 'page' : undefined}><ScanLine size={17} aria-hidden="true"/>{quizText(lang, 'tests')}</a>
-      </nav>}
-      <section className={'overview admin-overview' + (tests ? ' quiz-overview' : '')}>
+      <section className="overview admin-overview">
         <div><div className="eyebrow">{a(session?.demo ? 'demo' : 'room')}</div>
-          <h1 id="console-title" tabIndex={-1}>{tests ? quizText(lang, 'title') : a('adminTitle')}</h1>
-          <p>{tests ? quizText(lang, 'description') : a('adminDesc')}</p></div>
-        {tests && <div className="quiz-provider"><ScanLine size={21} aria-hidden="true"/>DeepSeek Flash</div>}
-        {session && !tests && <div className="admin-actions">
+          <h1 id="console-title" tabIndex={-1}>{a('adminTitle')}</h1><p>{a('adminDesc')}</p></div>
+        {session && <div className="admin-actions">
           <a href={api + '/bookings.csv?include=contact'} className="btn" download>{a('export')}</a>
           {session.demo && <button type="button" className="btn ghost" disabled={busy} onClick={() => setAsk({
             title: 'resetQuestion', detail: a('resetDescription'), button: 'reset',
@@ -140,14 +121,13 @@ function Admin() {
           })}>{a('reset')}</button>}
         </div>}
       </section>
-      {!ask && ((!tests && notice) || problem !== undefined) && <div className="console-status">
-        {!tests && notice && <Feedback>{a(notice)}</Feedback>}
+      {!ask && (notice || problem !== undefined) && <div className="console-status">
+        {notice && <Feedback>{a(notice)}</Feedback>}
         {problem !== undefined && <><Feedback error>{message(problem, lang)}</Feedback>
           <button type="button" className="btn" onClick={retry}>{a('refresh')}</button></>}
       </div>}
       {!session && problem === undefined && <Feedback>{t('loading')}</Feedback>}
-      {session && visited && <div hidden={!tests}><Quiz enabled={session.quizEnabled} demo={session.demo} csrf={session.csrfToken} expire={expire}/></div>}
-      {session && <div hidden={tests}>
+      {session && <>
         <Statistics data={summary}/>
         <div className="admin-grid">
           <BookingList {...{ bookings, query, filter, loading }} problem={bookingProblem === undefined ? '' : message(bookingProblem, lang)}
@@ -161,7 +141,7 @@ function Admin() {
         </div>
         {weekly && <WeekEditor initial={weekly} key={scheduleVersion} busy={busy}
           save={(value) => act({ method: 'PUT', path: '/weekly', body: { weekly: value }, success: 'saved' })}/>}
-      </div>}
+      </>}
     </main>
     <footer className="wrap footer"><b>kuruma.</b><span>Europe/Oslo · UTC+1 / UTC+2</span></footer>
     {ask && <Modal busy={busy} onClose={() => setAsk(undefined)} restoreId="console-title">

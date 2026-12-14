@@ -24,6 +24,7 @@ type Config struct {
 	ContactEmail                                           string
 	Memory, Demo, TrustLocalProxy                          bool
 	CustomProjectsEnabled                                  bool
+	QuizDirectEnabled                                      bool
 	Now                                                    func() time.Time
 	Delivery                                               notify.Delivery
 	Quiz                                                   quiz.Runner
@@ -45,6 +46,13 @@ func ConfigFromEnv() (Config, error) {
 	}
 	c.Demo = os.Getenv("DEMO_MODE") == "1"
 	c.TrustLocalProxy = os.Getenv("TRUST_LOCAL_PROXY") == "1"
+	switch os.Getenv("QUIZ_DIRECT_ENABLED") {
+	case "1":
+		c.QuizDirectEnabled = true
+	case "", "0":
+	default:
+		return c, errors.New("QUIZ_DIRECT_ENABLED must be 0 or 1")
+	}
 	switch os.Getenv("CUSTOM_PROJECTS_ENABLED") {
 	case "1":
 		c.CustomProjectsEnabled = true

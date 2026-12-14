@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Run after npm ci and npm run build, from the repository root.
 set -euo pipefail
-version="${1:?provide a tag such as v1.1.0}"
+version="${1:?provide a tag such as v1.2.0}"
 [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
-for section in public login admin; do
+for section in public login admin quiz; do
   test -s "internal/site/bundle/$section/index.html"
 done
 mkdir -p release

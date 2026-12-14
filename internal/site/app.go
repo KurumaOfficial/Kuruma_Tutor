@@ -22,6 +22,7 @@ type server struct {
 	cfg                 Config
 	repo                store.Repository
 	sessions            *sessions
+	quizSessions        *sessions
 	password            passwordCheck
 	limit               *limits
 	authGate, writeGate chan struct{}
@@ -81,7 +82,11 @@ func NewApp(cfg Config, repo store.Repository, wake chan<- struct{}) (*fiber.App
 	if err != nil {
 		return nil, err
 	}
-	s := &server{cfg: cfg, repo: repo, sessions: newSessions(cfg), password: password, limit: newLimits(), authGate: make(chan struct{}, 2), writeGate: make(chan struct{}, 12), wake: wake, web: web}
+	s := &server{cfg: cfg, repo: repo, sessions: newSessions(cfg, cookieName, "/", sessionTTL), password: password, limit: newLimits(), authGate: make(chan struct{}, 2), writeGate: make(chan struct{}, 12), wake: wake, web: web}
+	s.quizSessions = s.sessions
+	if cfg.QuizDirectEnabled {
+		s.quizSessions = newSessions(cfg, "kt_quiz", "/api/v1/quiz", time.Hour)
+	}
 	app := fiber.New(fiber.Config{
 		AppName: "KURUMA Tutor", BodyLimit: 16 * 1024, ReadTimeout: 10 * time.Second, WriteTimeout: 24 * time.Second, IdleTimeout: 40 * time.Second,
 		Concurrency: 512, ReadBufferSize: 8192, StrictRouting: true, CaseSensitive: true, ErrorHandler: handleError,
@@ -102,6 +107,15 @@ func NewApp(cfg Config, repo store.Repository, wake chan<- struct{}) (*fiber.App
 	app.Get("/login-assets/files/:name", s.asset(web.login))
 	app.Get("/admin", s.adminPage)
 	app.Get("/admin/assets/files/:name", s.privateAsset)
+	app.Get("/tests", s.quizPage)
+	app.Get("/tests/", s.quizPage)
+	app.Get("/tests/assets/files/:name", s.quizAsset)
+	app.Get("/api/v1/quiz/session", s.originGuard, s.rate("quiz-session", 60, time.Minute), s.quizSession)
+	runs := app.Group("/api/v1/quiz/run", s.originGuard, s.quizSessions.requireSession, s.requireCSRF)
+	runs.Get("", s.quizStatus)
+	runs.Get("/:id/frame", s.quizFrame)
+	runs.Post("", s.startQuiz)
+	runs.Delete("/:id", s.stopQuiz)
 	app.Get("/api/v1/health", s.health)
 	app.Get("/api/v1/ready", s.ready)
 	app.Get("/api/v1/availability", s.rate("availability", 180, time.Minute), compress.New(compress.Config{Level: compress.LevelBestSpeed}), s.availability)
@@ -109,14 +123,10 @@ func NewApp(cfg Config, repo store.Repository, wake chan<- struct{}) (*fiber.App
 	app.Get("/api/v1/calendar/:file", s.rate("calendar", 90, time.Minute), s.calendar)
 
 	app.Post("/api/v1/admin/login", s.originGuard, s.rate("login", 6, 10*time.Minute), s.login)
-	admin := app.Group("/api/v1/admin", s.requireSession, s.originGuard, s.requireCSRF)
+	admin := app.Group("/api/v1/admin", s.sessions.requireSession, s.originGuard, s.requireCSRF)
 	admin.Get("/session", func(c fiber.Ctx) error {
-		return c.JSON(fiber.Map{"csrfToken": sessionFrom(c).csrf, "demo": cfg.Demo, "now": cfg.Now().UTC(), "quizEnabled": cfg.Quiz != nil})
+		return c.JSON(fiber.Map{"csrfToken": sessionFrom(c).csrf, "demo": cfg.Demo, "now": cfg.Now().UTC()})
 	})
-	admin.Get("/quiz", s.quizStatus)
-	admin.Get("/quiz/:id/frame", s.quizFrame)
-	admin.Post("/quiz", s.startQuiz)
-	admin.Delete("/quiz/:id", s.stopQuiz)
 	admin.Post("/logout", s.logout)
 	admin.Get("/bookings", s.adminBookings)
 	admin.Post("/bookings/:id/cancel", s.writePermit, s.cancelBooking)
@@ -157,10 +167,10 @@ func sessionFrom(c fiber.Ctx) session {
 	value, _ := c.Locals("kuruma-session").(session)
 	return value
 }
-func (s *server) requireSession(c fiber.Ctx) error {
-	entry, ok := s.sessions.find(c)
+func (s *sessions) requireSession(c fiber.Ctx) error {
+	entry, ok := s.find(c)
 	if !ok {
-		return fail(c, 401, "unauthorized", "Войдите в панель управления.")
+		return fail(c, 401, "unauthorized", "Сессия истекла. Обновите страницу.")
 	}
 	c.Locals("kuruma-session", entry)
 	return c.Next()

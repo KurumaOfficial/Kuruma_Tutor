@@ -34,7 +34,7 @@ func TestLiveVision(t *testing.T) {
 	</style><section id="join"><h1>Приєднатися до тесту</h1>Код від учителя <b>0123456</b><p>Прізвище та ім’я</p>
 	<input id="p" oninput="go.disabled=!this.value"><button id="go" disabled onclick="if (p.value==='Лис Олена') {this.parentNode.hidden=true; question.hidden=false}">Приєднатись</button></section>
 	<section id="question" hidden><b>Запитання 1 з 1</b><h1>Скільки буде 12 + 7?</h1><button onclick="finish(0)">17</button><button onclick="finish(1)">19</button><button onclick="finish(0)">21</button></section>
-	<script>function finish(score){document.body.innerHTML='<section><h1>Тест завершено</h1><p>Результат: '+score+' / 1</p></section>'; document.title='score-'+score}</script>`
+	<script>function finish(score){document.body.innerHTML='<section><h1>Тест завершено</h1><p>Оцінка: '+score*12+' / 12</p><p>Правильних відповідей: '+score+'</p><p>Неправильних відповідей: '+(1-score)+'</p><p>Всього запитань: 1</p><p>Результат: '+score*100+'%</p></section>'; document.title='score-'+score}</script>`
 	if err := tab.navigate(exampleLink, func(req *fetch.EventRequestPaused) {
 		_, _ = chromedp.Call(tab.ctx, fetch.FulfillRequest, fetch.FulfillRequestParams{RequestID: req.RequestID, ResponseCode: 200, ResponseHeaders: []*fetch.HeaderEntry{{Name: "Content-Type", Value: "text/html; charset=utf-8"}}, Body: []byte(fixture)})
 	}); err != nil {
@@ -43,7 +43,7 @@ func TestLiveVision(t *testing.T) {
 	model := newModel(strings.TrimSpace(string(key)))
 	var calls int
 	choose := func(ctx context.Context, frame []byte, lang string, previous []Step) (Step, error) {
-		if calls >= 7 {
+		if calls >= 6 {
 			return Step{}, errModel
 		}
 		calls++
@@ -51,11 +51,16 @@ func TestLiveVision(t *testing.T) {
 		t.Logf("frame %d: %s", calls, step.Action)
 		return step, err
 	}
-	state := play(ctx, tab, Input{exampleLink, "Лис Олена", "uk"}, choose, func(Progress) {}, 300*time.Millisecond)
+	var last Progress
+	state := play(ctx, tab, Input{exampleLink, "Лис Олена", "uk"}, choose, model.summarize, func(p Progress) { last = p }, 300*time.Millisecond)
 	if state != "done" {
 		t.Fatalf("run ended with %s", state)
 	}
 	if title, err := chromedp.Run(tab.ctx, chromedp.Title()); err != nil || title != "score-1" {
 		t.Fatal("the visual agent did not score 1/1 on the local fixture")
+	}
+	r := last.Result
+	if len(last.Frame) == 0 || r == nil || r.Grade == nil || *r.Grade != 12 || r.Correct == nil || *r.Correct != 1 || r.Incorrect == nil || *r.Incorrect != 0 || r.Percent == nil || *r.Percent != 100 {
+		t.Fatal("missing or inaccurate final screen summary")
 	}
 }

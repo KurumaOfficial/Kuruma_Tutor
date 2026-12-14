@@ -20,7 +20,7 @@ const (
 
 var (
 	joinLink = regexp.MustCompile(`^https://naurok\.com\.ua/test/join/?\?gamecode=([0-9]{6,9})$`)
-	fullName = regexp.MustCompile(`^[\p{L}][\p{L}\p{M}.'’ʼ-]*( [\p{L}][\p{L}\p{M}.'’ʼ-]*)+$`)
+	fullName = regexp.MustCompile(`^[\p{L}][\p{L}\p{M}.'’ʼ-]*( [\p{L}][\p{L}\p{M}.'’ʼ-]*)*$`)
 )
 
 type Input struct {
@@ -32,7 +32,8 @@ type Input struct {
 func (in *Input) Normalize() bool {
 	code := joinLink.FindStringSubmatch(strings.TrimSpace(in.URL))
 	in.Name = strings.Join(strings.Fields(in.Name), " ")
-	if code == nil || !fullName.MatchString(in.Name) || utf8.RuneCountInString(in.Name) > 80 || languages[in.Lang] == "" {
+	length := utf8.RuneCountInString(in.Name)
+	if code == nil || !fullName.MatchString(in.Name) || length < 2 || length > 80 || languages[in.Lang] == "" {
 		return false
 	}
 	in.URL = "https://naurok.com.ua/test/join?gamecode=" + code[1]
@@ -76,17 +77,20 @@ func (s Step) valid() bool {
 }
 
 type Progress struct {
-	Step   int    `json:"step"`
-	Action string `json:"action"`
-	Note   string `json:"note"`
-	Frame  []byte `json:"-"`
+	Step   int     `json:"step"`
+	Action string  `json:"action"`
+	Note   string  `json:"note"`
+	Frame  []byte  `json:"-"`
+	Result *Result `json:"result,omitempty"`
 }
 
 type screen interface {
 	capture() ([]byte, error)
+	finalFrame() ([]byte, error)
 	apply(Step, string) error
 }
 type decide func(context.Context, []byte, string, []Step) (Step, error)
+type summarize func(context.Context, []byte) *Result
 type Runner func(context.Context, Input, func(Progress)) string
 
 func New(key, chrome string) Runner {
@@ -100,7 +104,7 @@ func New(key, chrome string) Runner {
 			return "browser"
 		}
 		defer closeBrowser()
-		return play(ctx, tab, in, model.choose, report, 1150*time.Millisecond)
+		return play(ctx, tab, in, model.choose, model.summarize, report, 1150*time.Millisecond)
 	}
 }
 
@@ -132,7 +136,7 @@ func changed(a, b []byte) bool {
 	return diff*100 > total
 }
 
-func play(ctx context.Context, tab screen, in Input, choose decide, report func(Progress), delay time.Duration) string {
+func play(ctx context.Context, tab screen, in Input, choose decide, readResult summarize, report func(Progress), delay time.Duration) string {
 	var history []Step
 	var lastFrame []byte
 	var lastStep Step
@@ -178,6 +182,25 @@ func play(ctx context.Context, tab screen, in Input, choose decide, report func(
 			if !joined {
 				return "blocked"
 			}
+			// Wait for animated totals to settle, then use this exact image for
+			// both transcription and download. Keep the recognized frame on failure.
+			progress.Action, progress.Note = "summary", ""
+			report(progress)
+			select {
+			case <-ctx.Done():
+				return "stopped"
+			case <-time.After(delay):
+			}
+			if final, err := tab.finalFrame(); err == nil && len(final) > 0 {
+				progress.Frame = final
+			}
+			if readResult != nil && n < maxSteps && ctx.Err() == nil {
+				progress.Result = readResult(ctx, progress.Frame)
+			}
+			if ctx.Err() != nil {
+				return "stopped"
+			}
+			progress.Action, progress.Note = "done", step.Note
 			report(progress)
 			return "done"
 		}

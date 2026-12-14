@@ -27,7 +27,7 @@ answer: solve the question and select a correct option. For multiple selections 
 type: x,y on the empty answer box and text with the short answer only.
 drag: x,y to toX,toY for matching. up/down: scroll if needed.
 finish: select the final submit or its confirmation.
-done: ONLY if results or successful completion are visible, include the displayed score or completion message in note. Do not invent a score. Never restart a quiz.
+done: ONLY on the final results screen or confirmed completion if the grade is hidden. If scores are still being calculated, use wait. If there is a button to view the final result, use next before done. Include the displayed score or completion message in note. Do not invent a score. Never restart a quiz.
 blocked: explain the obstacle in note.
 Omit unused fields. Write note in `
 
@@ -65,54 +65,9 @@ func (m model) choose(ctx context.Context, frame []byte, lang string, previous [
 		centers, _ := json.Marshal(boxes)
 		requestTask += ` Use these measured rectangles from this screenshot, where x,y are CENTER pixels: ` + string(centers) + `. For a matching button or input prefer returning its integer "target" id in place of x,y. Match by visual order and location. Ignore unrelated rectangles. For unlisted controls use pixel coordinates.`
 	}
-	image := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(frame)
-	body, err := json.Marshal(map[string]any{
-		"model": "deepseek-flash", "thinking": map[string]string{"type": "disabled"},
-		"max_tokens": 512, "response_format": map[string]string{"type": "json_object"},
-		"messages": []any{
-			map[string]string{"role": "system", "content": instructions + languages[lang] + "."},
-			map[string]any{"role": "user", "content": []any{
-				map[string]string{"type": "text", "text": "Previous actions (oldest first): " + string(history)},
-				map[string]any{"type": "image_url", "image_url": map[string]string{"url": image, "detail": "high"}},
-				map[string]string{"type": "text", "text": requestTask + ` The action "click" is invalid. Return JSON only.`},
-			}},
-		},
-	})
+	content, err := m.complete(ctx, frame, instructions+languages[lang]+".", "Previous actions (oldest first): "+string(history), requestTask+` The action "click" is invalid. Return JSON only.`)
 	if err != nil {
-		return zero, errModel
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.deepseek.com/chat/completions", bytes.NewReader(body))
-	if err != nil {
-		return zero, errModel
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+m.key)
-	res, err := m.client.Do(req)
-	if err != nil {
-		return zero, errModel
-	}
-	defer res.Body.Close()
-	switch res.StatusCode {
-	case 401, 402, 403, 429:
-		return zero, errAccess
-	case 200:
-	default:
-		return zero, errModel
-	}
-	var answer struct {
-		Choices []struct {
-			Finish  string `json:"finish_reason"`
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&answer); err != nil || len(answer.Choices) != 1 || answer.Choices[0].Finish != "stop" {
-		return zero, errModel
-	}
-	content := answer.Choices[0].Message.Content
-	if strings.Contains(content, m.key) {
-		return zero, errModel
+		return zero, err
 	}
 	dec := json.NewDecoder(strings.NewReader(content))
 	dec.DisallowUnknownFields()
@@ -139,4 +94,57 @@ func (m model) choose(ctx context.Context, frame []byte, lang string, previous [
 		}
 	}
 	return result.Step, nil
+}
+
+func (m model) complete(ctx context.Context, frame []byte, system, contextText, taskText string) (string, error) {
+	image := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(frame)
+	body, err := json.Marshal(map[string]any{
+		"model": "deepseek-flash", "thinking": map[string]string{"type": "disabled"},
+		"max_tokens": 512, "response_format": map[string]string{"type": "json_object"},
+		"messages": []any{
+			map[string]string{"role": "system", "content": system},
+			map[string]any{"role": "user", "content": []any{
+				map[string]string{"type": "text", "text": contextText},
+				map[string]any{"type": "image_url", "image_url": map[string]string{"url": image, "detail": "high"}},
+				map[string]string{"type": "text", "text": taskText},
+			}},
+		},
+	})
+	if err != nil {
+		return "", errModel
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.deepseek.com/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return "", errModel
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+m.key)
+	res, err := m.client.Do(req)
+	if err != nil {
+		return "", errModel
+	}
+	defer res.Body.Close()
+	switch res.StatusCode {
+	case 401, 402, 403, 429:
+		return "", errAccess
+	case 200:
+	default:
+		return "", errModel
+	}
+	var answer struct {
+		Choices []struct {
+			Finish  string `json:"finish_reason"`
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&answer); err != nil || len(answer.Choices) != 1 || answer.Choices[0].Finish != "stop" {
+		return "", errModel
+	}
+	content := answer.Choices[0].Message.Content
+	if strings.Contains(content, m.key) {
+		return "", errModel
+	}
+	return content, nil
 }
